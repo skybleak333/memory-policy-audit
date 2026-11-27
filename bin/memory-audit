@@ -149,6 +149,13 @@ function printReport(array $report): void
         echo PHP_EOL;
     }
 
+    foreach ($report['conflicts'] ?? [] as $conflict) {
+        printf("\nConflicting revisions for %s\n", printable($conflict['policy']));
+        foreach ($conflict['revisions'] as $revision) {
+            printf("  %s (effective %s)\n  %s\n", printable($revision['document_id']), $revision['effective_on'], printable($revision['citation']));
+        }
+    }
+
     echo "\nAgent context\n";
     if ($report['context'] === []) {
         echo "  No current sources.\n";
@@ -257,6 +264,12 @@ function evaluateDataset(Audit $audit, string $file): array
                 'statuses' => array_column($report['decisions'], 'status'),
                 'context' => evaluationContext($report['context']),
             ];
+            if (array_key_exists('conflicting_policies', $expected)) {
+                if (!is_array($expected['conflicting_policies']) || !array_is_list($expected['conflicting_policies'])) {
+                    throw new InvalidArgumentException('Expected conflicting_policies must be a list.');
+                }
+                $actual['conflicting_policies'] = array_column($report['conflicts'] ?? [], 'policy');
+            }
             $differences = [];
             foreach ($actual as $key => $value) {
                 if ($expected[$key] !== $value) {

@@ -9,7 +9,8 @@ use RuntimeException;
 
 final class DecisionRecord
 {
-    private const FORMAT = 'memory-policy-audit/v1';
+    private const ORIGINAL_FORMAT = 'memory-policy-audit/v1';
+    private const CONFLICT_FORMAT = 'memory-policy-audit/v2';
 
     /** Capture the inputs of a completed audit and the report it produced. */
     public static function capture(Catalog $catalog, array $recall, array $report): array
@@ -26,7 +27,7 @@ final class DecisionRecord
         }
 
         return [
-            'format' => self::FORMAT,
+            'format' => isset($report['conflicts']) ? self::CONFLICT_FORMAT : self::ORIGINAL_FORMAT,
             'catalog' => ['revisions' => array_values($catalog->revisions)],
             'recall' => ['results' => $results],
             'report' => $report,
@@ -35,7 +36,8 @@ final class DecisionRecord
 
     public static function replay(array $record, Audit $audit): array
     {
-        if (($record['format'] ?? null) !== self::FORMAT) {
+        $format = $record['format'] ?? null;
+        if ($format !== self::ORIGINAL_FORMAT && $format !== self::CONFLICT_FORMAT) {
             throw new InvalidArgumentException('Unsupported decision record format.');
         }
 
@@ -61,6 +63,9 @@ final class DecisionRecord
 
         $recall = ['results' => $results];
         $actual = $audit->run($catalog, $recall, $asOf, $knownOn);
+        if ($format === self::ORIGINAL_FORMAT) {
+            unset($actual['conflicts']);
+        }
         if (self::sortedKeys(self::capture($catalog, $recall, $actual)) !== self::sortedKeys($record)) {
             throw new RuntimeException('Decision record does not match the replayed audit.');
         }

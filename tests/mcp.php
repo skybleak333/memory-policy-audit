@@ -37,6 +37,7 @@ function verifyTool(Client $client, string $name): void
     same([$name], array_column($tools, 'name'));
     same(true, $tools[0]->annotations->readOnlyHint);
     same(['as_of', 'context', 'decisions'], $tools[0]->outputSchema['required']);
+    same(2, $tools[0]->outputSchema['properties']['conflicts']['items']['properties']['revisions']['minItems']);
 }
 
 function report(Client $client, string $name, array $arguments): array
@@ -166,6 +167,24 @@ if ($mode === '--live-knowledge') {
             } finally {
                 $client->disconnect();
             }
+        }
+
+        $client = connect(ProtocolVersion::V2026_07_28, [], [
+            ...$liveEnv,
+            'HINDSIGHT_KNOWLEDGE_BANK' => $bank,
+            'POLICY_CATALOG' => __DIR__.'/../examples/evaluation-cases/conflicting-policies.json',
+        ]);
+        try {
+            $fork = report($client, 'lookup_policy', [
+                'question' => 'What is the annual plan refund window?',
+                'as_of' => '2026-12-01',
+            ]);
+            same(['superseded'], array_column($fork['decisions'], 'status'));
+            same([], $fork['context']);
+            same(['annual-refunds'], array_column($fork['conflicts'], 'policy'));
+            same(['annual-refunds-v3', 'annual-refunds-v4'], array_column($fork['conflicts'][0]['revisions'], 'document_id'));
+        } finally {
+            $client->disconnect();
         }
     } finally {
         $hindsight->deleteKnowledgeBank($bank);

@@ -128,6 +128,22 @@ function displayDecisions(list, decisions, facts, knowledge = false) {
     }
 }
 
+function conflictDetails(conflict) {
+    const panel = element('div', '', 'policy-conflict');
+    const list = document.createElement('ul');
+    for (const revision of conflict.revisions) {
+        const source = element('a', revision.document_id, 'citation');
+        source.href = revision.citation;
+        const date = element('time', formatDate.format(new Date(revision.effective_on)));
+        date.dateTime = revision.effective_on;
+        const item = document.createElement('li');
+        item.append(source, ' · Effective ', date);
+        list.append(item);
+    }
+    panel.append(element('p', 'Conflicting revisions for ' + conflict.policy, 'fact'), list);
+    return panel;
+}
+
 function displayLocalAudit({ record, recall, source, error }) {
     localSubmit.disabled = false;
     localRecord = record;
@@ -138,7 +154,8 @@ function displayLocalAudit({ record, recall, source, error }) {
         return;
     }
 
-    const { context, decisions } = record.report;
+    const { context, decisions, conflicts = [] } = record.report;
+    document.querySelector('#local-audit-conflicts').replaceChildren(...conflicts.map(conflictDetails));
     const list = document.querySelector('#local-audit-context');
     list.replaceChildren();
     for (const entry of context) {
@@ -231,6 +248,7 @@ function displayEvaluation(evaluation, error) {
         for (const entry of report.context) {
             item.append(element('p', entry.text, 'fact'), element('p', entry.citation, 'citation'));
         }
+        item.append(...(report.conflicts ?? []).map(conflictDetails));
         for (const { field, expected, actual } of differences) {
             const detail = document.createElement('details');
             detail.append(element('summary', 'Mismatch in ' + field),

@@ -23,8 +23,12 @@ export async function evaluateDataset(dataset, read, runAudit) {
             statuses: test.expect.statuses,
             context: orderedContext(test.expect.context),
         };
+        if (Object.hasOwn(test.expect, 'conflicting_policies')) {
+            expected.conflicting_policies = test.expect.conflicting_policies;
+            actual.conflicting_policies = (report.conflicts ?? []).map(({ policy }) => policy);
+        }
         const differences = [];
-        for (const field of ['statuses', 'context']) {
+        for (const field of Object.keys(expected)) {
             if (JSON.stringify(expected[field]) !== JSON.stringify(actual[field])) {
                 differences.push({ field, expected: expected[field], actual: actual[field] });
             }

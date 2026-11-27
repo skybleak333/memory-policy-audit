@@ -4,7 +4,7 @@ Check the sources before their text reaches an AI agent. Hindsight retrieves rem
 
 [Try the browser demo](https://skybleak333.github.io/memory-policy-audit/). Turn on **Recall only the oldest policy** to see Relate recover an approved excerpt from the version graph. The demo runs the same Cypher as the PHP tool in WebAssembly.
 
-Run the [browser evaluation](https://skybleak333.github.io/memory-policy-audit/#evaluation) to inspect the text and citations an agent would receive from seven saved recall cases. Use the [same dataset in CI](#evaluate-policy-decisions-in-ci).
+Run the [browser evaluation](https://skybleak333.github.io/memory-policy-audit/#evaluation) to inspect the text and citations an agent would receive from eight saved recall cases. One case shows [why competing revisions block the answer](#inspect-a-policy-conflict) even when search returned only an older source. Use the [same dataset in CI](#evaluate-policy-decisions-in-ci).
 
 In the demo, the highest-ranked memory says customers have 30 days to request a refund. The current policy says 14. The draft for next month says 7. The audit keeps the 14-day fact and cites the current document.
 
@@ -42,7 +42,19 @@ php bin/memory-audit eval --dataset=examples/evaluation.json
 
 For your own dataset, copy [examples/evaluation.json](examples/evaluation.json). Set `catalog` to your revision catalog and give each case an `id`, a saved `recall` response, an `as_of` date and optionally `known_on`. A case can override `catalog`. File paths are relative to the dataset. Write the expected `statuses` in recall order and the exact expected `context`, including document IDs, text, citations and `recovered_from` where applicable. Use an empty context for a case where the agent should receive no policy.
 
+Set `conflicting_policies` to check which policies were withheld because multiple revisions remained in effect. List the policy IDs in the order their sources first appeared in recall.
+
 The command runs every case and prints the expected and actual values for each mismatch. Use `--json` for the same results in a machine-readable report. The exit code is 0 when all cases pass, 2 when any expectation differs and 1 when the dataset or audit cannot run. The evaluation uses the saved inputs and needs no Hindsight server or model key.
+
+### Inspect a policy conflict
+
+On December 1, two revisions supersede the older refund policy and neither supersedes the other. Recall finds only the older policy. The report identifies both competing sources and withholds the refund text from the agent.
+
+```sh
+php bin/memory-audit audit \
+  --catalog=examples/evaluation-cases/conflicting-policies.json \
+  --recall=examples/stale-recall.json --as-of=2026-12-01
+```
 
 ## Audit your own recall
 
@@ -115,7 +127,7 @@ php bin/memory-audit audit --catalog=examples/policies.json \
 php bin/memory-audit replay --record=decision.json
 ```
 
-Replay uses the file and a local Relate executable. It recomputes the report from the saved inputs and exits with an error if the result differs. Associate the record with your application request in your audit log to track its origin.
+Replay uses the file and a local Relate executable. It recomputes the report from the saved inputs and exits with an error if the result differs. A report with conflicting revisions is exported as `memory-policy-audit/v2` and replay verifies the listed sources. Records in the original `v1` format still replay. Associate the record with your application request in your audit log to track its origin.
 
 ## Compare two decisions
 
@@ -236,7 +248,7 @@ For live lookup, start the server without a demo flag. Set `POLICY_CATALOG` to t
 
 Set `HINDSIGHT_API_KEY` if the endpoint requires authentication. Every catalog revision needs an approved `excerpt` in either mode. Restart the MCP server after updating the catalog.
 
-The live tool is `lookup_policy`. It takes a `question` and an optional `as_of` date, which defaults to today in UTC. Both demo and live tools accept a `known_on` publication cutoff and return approved text and canonical citations in `context` and explanations in `decisions`. Clients that use text results get the same report as JSON.
+The live tool is `lookup_policy`. It takes a `question` and an optional `as_of` date, which defaults to today in UTC. Both demo and live tools accept a `known_on` publication cutoff and return approved text and citations in `context` and explanations in `decisions`. When a policy is blocked by competing revisions, the report includes their sources in `conflicts`. Clients that use text results get the same report as JSON.
 
 ## Call the example from another agent website
 
@@ -257,6 +269,8 @@ Pass the public network URL after `--` to test the deployed site. Use `CHROME_BI
 ## How the audit decides
 
 Relate builds a local graph of the published revisions and walks incoming `SUPERSEDES` relationships. A revision can replace one with an earlier effective date, or one with the same effective date and an earlier publication date. A revision is current when it has taken effect and is the only remaining version of its policy in the graph. The graph excludes edges that depend on a revision published after the cutoff. When two visible branches remain in effect, the audit marks them as conflicting until a visible revision supersedes both. Memories from documents missing from the catalog are unverified.
+
+The report lists the effective dates and citations for unresolved branches in `conflicts`, including when recall found only a shared older revision. The browser links to the competing sources for review. The agent still receives approved text through `context`, so an unrelated policy can proceed independently.
 
 Set `excerpt` on a revision to supply its approved wording. When recall finds only a superseded revision, the audit checks for a single current version of that policy and follows the graph to it. It adds the approved excerpt and records the older revision in `recovered_from`. When recall already found the current revision, the excerpt takes precedence over the recalled wording and appears once in context. For revisions without an excerpt, the audit continues to accept recalled text from current sources.
 

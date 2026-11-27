@@ -4,6 +4,30 @@
     "properties": {
         "as_of": {"type": "string", "format": "date"},
         "known_on": {"type": "string", "format": "date"},
+        "conflicts": {
+            "type": "array",
+            "description": "Policies withheld because multiple revisions remain in effect. Entries identify sources for review.",
+            "items": {
+                "type": "object",
+                "required": ["policy", "revisions"],
+                "properties": {
+                    "policy": {"type": "string"},
+                    "revisions": {
+                        "type": "array",
+                        "minItems": 2,
+                        "items": {
+                            "type": "object",
+                            "required": ["document_id", "effective_on", "citation"],
+                            "properties": {
+                                "document_id": {"type": "string"},
+                                "effective_on": {"type": "string", "format": "date"},
+                                "citation": {"type": "string"}
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "context": {
             "type": "array",
             "description": "Approved excerpts to use in the answer. An empty array means no approved source was found.",

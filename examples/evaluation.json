@@ -82,7 +82,19 @@
             "as_of": "2026-12-01",
             "expect": {
                 "statuses": ["superseded", "unverified", "conflicting", "conflicting"],
-                "context": []
+                "context": [],
+                "conflicting_policies": ["annual-refunds"]
+            }
+        },
+        {
+            "id": "explain-conflict-from-stale-recall",
+            "catalog": "evaluation-cases/conflicting-policies.json",
+            "recall": "stale-recall.json",
+            "as_of": "2026-12-01",
+            "expect": {
+                "statuses": ["superseded"],
+                "context": [],
+                "conflicting_policies": ["annual-refunds"]
             }
         },
         {

@@ -48,6 +48,7 @@ export function audit(db, statement, revisions, recall, date, knownOn = null) {
 
     const decisions = [];
     const context = [];
+    const conflicts = new Map();
     const currentDocuments = new Set();
     const recoverable = new Map();
     for (const [index, result] of recall.results.entries()) {
@@ -63,6 +64,15 @@ export function audit(db, statement, revisions, recall, date, knownOn = null) {
                 effective_on: revision.effective_on,
                 citation: revision.citation,
             });
+            if (revision.effective_on <= date && policyTips.length > 1 && !conflicts.has(revision.policy)) {
+                conflicts.set(revision.policy, {
+                    policy: revision.policy,
+                    revisions: [...policyTips].sort(compareIds).map(documentId => {
+                        const { effective_on, citation } = catalog.get(documentId);
+                        return { document_id: documentId, effective_on, citation };
+                    }),
+                });
+            }
             if (revision.effective_on > date) {
                 decision.status = 'not_yet_effective';
             } else if (successors.get(revision.id).length > 0) {
@@ -100,13 +110,15 @@ export function audit(db, statement, revisions, recall, date, knownOn = null) {
 
     const report = { as_of: date };
     if (knownOn !== null) report.known_on = knownOn;
-    return { ...report, decisions, context: context.filter(Boolean) };
+    Object.assign(report, { decisions, context: context.filter(Boolean) });
+    if (conflicts.size > 0) report.conflicts = [...conflicts.values()];
+    return report;
 }
 
 export function captureDecision(revisions, recall, report) {
     const catalog = new Map(revisions.map(revision => [revision.id, revision]));
     return {
-        format: 'memory-policy-audit/v1',
+        format: report.conflicts ? 'memory-policy-audit/v2' : 'memory-policy-audit/v1',
         catalog: { revisions: revisions.map(revision => ({
             id: revision.id,
             policy: revision.policy,

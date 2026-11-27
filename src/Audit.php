@@ -43,6 +43,7 @@ final class Audit
 
         $decisions = [];
         $context = [];
+        $conflicts = [];
         $currentDocuments = [];
         $recoverable = [];
         foreach ($recall['results'] as $index => $result) {
@@ -74,6 +75,17 @@ final class Audit
                     'effective_on' => $revision['effective_on'],
                     'citation' => $revision['citation'],
                 ];
+
+                if ($revision['effective_on'] <= $asOf && count($policyTips) > 1) {
+                    $conflicts[$revision['policy']] ??= [
+                        'policy' => $revision['policy'],
+                        'revisions' => array_map(static fn (string $id): array => [
+                            'document_id' => $id,
+                            'effective_on' => $catalog->revisions[$id]['effective_on'],
+                            'citation' => $catalog->revisions[$id]['citation'],
+                        ], $policyTips),
+                    ];
+                }
 
                 if ($revision['effective_on'] > $asOf) {
                     $decision['status'] = 'not_yet_effective';
@@ -130,6 +142,11 @@ final class Audit
             $report['known_on'] = $knownOn;
         }
 
-        return $report + ['decisions' => $decisions, 'context' => array_values($context)];
+        $report += ['decisions' => $decisions, 'context' => array_values($context)];
+        if ($conflicts !== []) {
+            $report['conflicts'] = array_values($conflicts);
+        }
+
+        return $report;
     }
 }

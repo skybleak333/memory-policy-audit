@@ -88,6 +88,8 @@ h1 { max-width: 56rem; margin: 0; font-size: clamp(2.6rem, 6vw, 5rem); line-heig
 .document { color: var(--muted); font: 0.83rem/1.4 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
 .fact { margin: 0.45rem 0 0; line-height: 1.45; }
 .reason { margin: 0.28rem 0 0; color: var(--muted); font-size: 0.88rem; line-height: 1.4; }
+.policy-conflict { margin: 0.75rem 0; padding-left: 0.75rem; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+.policy-conflict ul { margin: 0.3rem 0 0; padding-left: 1rem; color: var(--muted); font-size: 0.88rem; }
 
 .evaluation { margin-top: 1rem; }
 .evaluation h2 { margin: 0; font-size: 1.15rem; }

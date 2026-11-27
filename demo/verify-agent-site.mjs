@@ -224,15 +224,17 @@ try {
     await page.getByRole('link', { name: 'Run the example evaluation' }).click();
     assert.equal(new URL(page.url()).hash, '#evaluation');
     await page.getByRole('button', { name: 'Run the dataset' }).click();
-    await page.getByText('7 passed, 0 failed.', { exact: true }).waitFor();
+    await page.getByText('8 passed, 0 failed.', { exact: true }).waitFor();
     const results = page.locator('#evaluation-results > li');
-    assert.equal(await results.count(), 7);
-    const conflict = results.filter({ has: page.getByRole('heading', { name: 'Refuse conflicting revisions' }) });
+    assert.equal(await results.count(), 8);
+    const conflict = results.filter({ has: page.getByRole('heading', { name: 'Explain conflict from stale recall' }) });
     assert.match(await conflict.innerText(), /No policy sent to the agent/);
+    assert.equal(await conflict.getByRole('link', { name: 'annual-refunds-v3' }).getAttribute('href'), 'https://policies.example/refunds/annual/v3');
+    assert.equal(await conflict.getByRole('link', { name: 'annual-refunds-v4' }).getAttribute('href'), 'https://policies.example/refunds/annual/v4');
     const correction = results.filter({ has: page.getByRole('heading', { name: 'Apply a backdated correction' }) });
     assert.match(await correction.innerText(), /14-day refund window[\s\S]*annual\/v3/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-    console.log('The browser evaluates all seven cases and shows the approved citations.');
+    console.log('The browser evaluates all eight cases and links both conflicting revisions from a stale recall.');
 
     await page.goto(policy.origin + '/#local-audit');
     await page.waitForFunction(() => document.querySelector('#status').textContent === 'Relate checked 4 recalled facts.');
@@ -276,6 +278,33 @@ try {
     assert.deepEqual(localDecision.recall.results.map(result => result.text), [null, 'Service credits appear on the next invoice.']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 
+    const forkedCatalog = { revisions: [...catalog.revisions, {
+        id: 'annual-refunds-v3-branch',
+        policy: 'annual-refunds',
+        effective_on: '2026-11-02',
+        citation: 'https://policies.example/refunds/annual/v3-branch',
+        excerpt: 'Alternative refund wording.',
+        supersedes: ['annual-refunds-v2'],
+    }] };
+    await form.getByLabel('Policy catalog').setInputFiles(file('forked-catalog.json', forkedCatalog));
+    await form.getByLabel('Effective date').fill('2026-11-23');
+    await form.getByLabel('Publication cutoff').fill('2026-11-23');
+    await form.getByRole('button', { name: 'Run audit' }).click();
+    const conflictPanel = localAudit.locator('#local-audit-conflicts');
+    await conflictPanel.getByText('Conflicting revisions for annual-refunds').waitFor();
+    assert.equal(await conflictPanel.getByRole('link', { name: 'annual-refunds-v3-branch' }).getAttribute('href'), 'https://policies.example/refunds/annual/v3-branch');
+    assert.equal(await localContext.innerText(), 'Service credits appear on the next invoice.\n\nhttps://policies.example/service-credits/v1');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    const [conflictDownload] = await Promise.all([
+        page.waitForEvent('download'),
+        localAudit.getByRole('button', { name: 'Download decision JSON' }).click(),
+    ]);
+    const conflictDecision = JSON.parse(await readFile(await conflictDownload.path(), 'utf8'));
+    assert.equal(conflictDecision.format, 'memory-policy-audit/v2');
+    assert.deepEqual(conflictDecision.report.conflicts[0].revisions.map(({ document_id }) => document_id), [
+        'annual-refunds-v3', 'annual-refunds-v3-branch',
+    ]);
+
     await form.getByLabel('Policy catalog').setInputFiles(file('invalid.json', { revisions: [
         { ...catalog.revisions[0], supersedes: ['missing-revision'] },
     ] }));
@@ -286,8 +315,11 @@ try {
 
     await form.getByLabel('Policy catalog').setInputFiles(file('workspace-catalog.json', catalog));
     await form.getByLabel('Saved Hindsight response').setInputFiles(file('empty-recall.json', { results: [] }));
+    await form.getByLabel('Effective date').fill('2026-11-05');
+    await form.getByLabel('Publication cutoff').fill('2026-11-10');
     await form.getByRole('button', { name: 'Run audit' }).click();
     await localAudit.getByText('No policy sent to the agent.', { exact: true }).waitFor();
+    assert.equal(await conflictPanel.getByRole('link').count(), 0);
     assert.deepEqual(requests, []);
     console.log('The browser audits local files without network requests, exports the decision, and handles invalid and empty inputs.');
 

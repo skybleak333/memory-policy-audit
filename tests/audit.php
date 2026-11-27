@@ -188,13 +188,46 @@ $report = $audit->run(new Catalog($catalog), $recall, '2026-11-23');
 same('conflicting', $report['decisions'][3]['status']);
 same(['annual-refunds-v3', 'annual-refunds-v3-branch'], $report['decisions'][3]['current_revisions']);
 same([], $report['context']);
-$report = $audit->run(new Catalog($catalog), $staleRecall, '2026-11-23');
+same(1, count($report['conflicts']));
+$conflictCatalog = new Catalog($catalog);
+$report = $audit->run($conflictCatalog, $staleRecall, '2026-11-23');
 same([], $report['context']);
 same([], array_column($report['decisions'], 'resolved_to'));
+same([
+    [
+        'policy' => 'annual-refunds',
+        'revisions' => [
+            ['document_id' => 'annual-refunds-v3', 'effective_on' => '2026-11-01', 'citation' => 'https://policies.example/refunds/annual/v3'],
+            ['document_id' => 'annual-refunds-v3-branch', 'effective_on' => '2026-11-02', 'citation' => 'https://policies.example/refunds/annual/v3-branch'],
+        ],
+    ],
+], $report['conflicts']);
+$conflictRecord = DecisionRecord::capture($conflictCatalog, $staleRecall, $report);
+same('memory-policy-audit/v2', $conflictRecord['format']);
+same($report, DecisionRecord::replay($conflictRecord, $audit));
+$legacy = $conflictRecord;
+$legacy['format'] = 'memory-policy-audit/v1';
+unset($legacy['report']['conflicts']);
+same($legacy['report'], DecisionRecord::replay($legacy, $audit));
+$tampered = $conflictRecord;
+$tampered['report']['conflicts'][0]['revisions'][1]['citation'] = 'https://policies.example/other';
+try {
+    DecisionRecord::replay($tampered, $audit);
+    throw new RuntimeException('A changed conflict citation passed replay.');
+} catch (RuntimeException $error) {
+    same('Decision record does not match the replayed audit.', $error->getMessage());
+}
+
+$hidden = $catalog;
+$hidden['revisions'][4]['published_on'] = '2026-11-24';
+$beforeConflict = $audit->run(new Catalog($hidden), $staleRecall, '2026-11-23', '2026-11-23');
+same(false, isset($beforeConflict['conflicts']));
+same(['annual-refunds-v3'], array_column($beforeConflict['context'], 'document_id'));
 
 $catalog['revisions'][3]['supersedes'][] = 'annual-refunds-v3-branch';
 $report = $audit->run(new Catalog($catalog), $recall, '2026-12-01');
 same(['annual-refunds-v4'], array_column($report['context'], 'document_id'));
+same(false, isset($report['conflicts']));
 
 $report = $audit->run(new Catalog(['revisions' => []]), ['results' => [['id' => '1', 'text' => 'No source.']]], '2026-11-23');
 same('unverified', $report['decisions'][0]['status']);
