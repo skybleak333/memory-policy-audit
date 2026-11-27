@@ -1,6 +1,6 @@
 # Memory Policy Audit
 
-Check the source of an agent's long-term memories before they reach the model. Hindsight retrieves relevant facts. Relate follows the revisions of their source documents and tells the agent which ones are in effect on the requested date.
+Check the sources before their text reaches an AI agent. Hindsight retrieves remembered facts or passages from source documents. Relate follows the revisions and determines which sources were in effect on the requested date.
 
 [Try the browser demo](https://skybleak333.github.io/memory-policy-audit/). Turn on **Recall only the oldest policy** to see Relate recover an approved excerpt from the version graph. The demo runs the same Cypher as the PHP tool in WebAssembly.
 
@@ -46,7 +46,7 @@ The command runs every case and prints the expected and actual values for each m
 
 ## Audit your own recall
 
-In the browser, open [Audit your own JSON](https://skybleak333.github.io/memory-policy-audit/#local-audit). Select a policy catalog and a saved Hindsight recall response, then choose the effective date and, optionally, the publication cutoff. The files stay in the browser. The report shows every recall decision and the exact text and citations to give the agent. Download the decision JSON to replay it with the CLI.
+In the browser, open **Audit your own JSON**. Select a policy catalog and a saved Hindsight response, then choose the response type, the effective date and, optionally, the publication cutoff. The files stay in the browser. The report shows each text result and the exact context to give the agent. Download the decision JSON to replay it with the CLI. [Open the audit form](https://skybleak333.github.io/memory-policy-audit/#local-audit)
 
 Publish your approved policy revisions as a catalog in the shape of [examples/policies.json](examples/policies.json). Use the same revision ID as `document_id` when retaining the document in Hindsight. Each revision has a policy identifier, its effective date in `YYYY-MM-DD` form, an HTTP(S) citation and an optional list of the earlier revisions it supersedes. Set `published_on` to the date the revision became available. Without this field, the audit uses its effective date as its publication date.
 
@@ -68,6 +68,30 @@ HINDSIGHT_URL=http://127.0.0.1:8888 php bin/memory-audit audit \
 ```
 
 Set `HINDSIGHT_API_KEY` when the server requires authentication. The live mode uses [hindsight-php](https://github.com/skybleak333/hindsight-php) to look up memories in the existing bank. The demo uses synthetic memory and policy data.
+
+## Audit search results from a Knowledge Bank
+
+Hindsight 1.3 Knowledge Banks search the original policy documents. Index each revision with the same `document_id` as in the catalog. The audit checks each text passage against your dates. If search only found a superseded document and the graph leads to one current revision with an approved excerpt, the agent receives that excerpt and its citation. Media results without text are skipped. [Hindsight Knowledge Banks API](https://hindsight.vectorize.io/developer/api/knowledge-banks)
+
+Try the example offline with the CLI or load the same two files in the browser under **Knowledge Bank search**. The saved search finds a 30-day refund policy. The audit returns the current 14-day rule and cites revision v3.
+
+```sh
+php bin/memory-audit audit \
+  --catalog=examples/policies.json \
+  --knowledge-search=examples/knowledge-search.json \
+  --as-of=2026-11-23
+```
+
+For live search, run `composer install` in this checkout and point the CLI at your Hindsight 1.3 server. The publication cutoff applies to the catalog. The server searches the documents that are indexed at query time.
+
+```sh
+HINDSIGHT_URL=http://127.0.0.1:8888 php bin/memory-audit audit \
+  --catalog=examples/policies.json \
+  --knowledge-bank=support-documents \
+  --query='How long can I request a refund on an annual plan?' \
+  --as-of=2026-11-23 --record > decision.json
+php bin/memory-audit replay --record=decision.json
+```
 
 ## Replay a past decision
 

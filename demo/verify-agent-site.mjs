@@ -253,7 +253,7 @@ try {
         citation: 'https://policies.example/service-credits/v1',
     });
     await form.getByLabel('Policy catalog').setInputFiles(file('workspace-catalog.json', catalog));
-    await form.getByLabel('Saved Hindsight recall').setInputFiles(file('saved-recall.json', { results: [
+    await form.getByLabel('Saved Hindsight response').setInputFiles(file('saved-recall.json', { results: [
         { id: 'memory-1', document_id: 'annual-refunds-v1', text: 'Private note from a superseded source.' },
         { id: 'memory-1', document_id: 'service-credit-v1', text: 'Service credits appear on the next invoice.' },
     ] }));
@@ -285,11 +285,24 @@ try {
     assert.equal(await localAudit.locator('#local-audit-report').isVisible(), false);
 
     await form.getByLabel('Policy catalog').setInputFiles(file('workspace-catalog.json', catalog));
-    await form.getByLabel('Saved Hindsight recall').setInputFiles(file('empty-recall.json', { results: [] }));
+    await form.getByLabel('Saved Hindsight response').setInputFiles(file('empty-recall.json', { results: [] }));
     await form.getByRole('button', { name: 'Run audit' }).click();
     await localAudit.getByText('No policy sent to the agent.', { exact: true }).waitFor();
     assert.deepEqual(requests, []);
     console.log('The browser audits local files without network requests, exports the decision, and handles invalid and empty inputs.');
+
+    await form.getByLabel('Response type').selectOption('knowledge');
+    await form.getByLabel('Saved Hindsight response').setInputFiles(resolve(dist, 'examples/knowledge-search.json'));
+    await form.getByRole('button', { name: 'Run audit' }).click();
+    await localAudit.getByText('Relate checked 3 knowledge passages.', { exact: true }).waitFor();
+    assert.match(await localContext.innerText(), /14-day refund window[\s\S]*\/v3/);
+    const passages = localAudit.locator('#local-audit-decisions > li');
+    assert.equal(await passages.count(), 3);
+    assert.match(await passages.nth(0).innerText(), /Superseded[\s\S]*annual-refunds-v1#0[\s\S]*30-day refund window/);
+    assert.match(await passages.nth(1).innerText(), /Published later[\s\S]*7-day refund window/);
+    assert.match(await passages.nth(2).innerText(), /Unverified/);
+    assert.deepEqual(requests, []);
+    console.log('The browser audits saved Knowledge Bank search text and skips media without text.');
 } finally {
     await browser?.close();
     for (const instance of [policy, caller]) instance?.server.close();

@@ -109,22 +109,26 @@ function auditStatus(count) {
     return 'Relate checked ' + count + (count === 1 ? ' recalled fact.' : ' recalled facts.');
 }
 
-function displayDecisions(list, decisions, facts) {
+function displayDecisions(list, decisions, facts, knowledge = false) {
     list.replaceChildren();
     for (const [index, decision] of decisions.entries()) {
         const item = element('li', '', 'decision');
         const heading = document.createElement('header');
+        const source = knowledge ? decision.memory_id : (decision.document_id ?? decision.memory_id);
         heading.append(
             element('span', labels[decision.status], 'label ' + decision.status),
-            element('span', decision.document_id ?? decision.memory_id, 'document'),
+            element('span', source, 'document'),
         );
         item.append(heading, element('p', facts[index].text, 'fact'), element('p', reason(decision), 'reason'));
         list.append(item);
     }
-    if (decisions.length === 0) list.append(element('li', 'The recall response is empty.', 'fact'));
+    if (decisions.length === 0) {
+        const message = knowledge ? 'The search response contains no text passages.' : 'The recall response is empty.';
+        list.append(element('li', message, 'fact'));
+    }
 }
 
-function displayLocalAudit({ record, recall, error }) {
+function displayLocalAudit({ record, recall, source, error }) {
     localSubmit.disabled = false;
     localRecord = record;
     localReport.hidden = Boolean(error);
@@ -146,8 +150,11 @@ function displayLocalAudit({ record, recall, error }) {
         list.append(item);
     }
     if (context.length === 0) list.append(element('li', 'No policy sent to the agent.', 'fact'));
-    displayDecisions(document.querySelector('#local-audit-decisions'), decisions, recall.results);
-    localStatus.textContent = auditStatus(decisions.length);
+    const knowledge = source === 'knowledge';
+    displayDecisions(document.querySelector('#local-audit-decisions'), decisions, recall.results, knowledge);
+    localStatus.textContent = knowledge
+        ? 'Relate checked ' + decisions.length + (decisions.length === 1 ? ' knowledge passage.' : ' knowledge passages.')
+        : auditStatus(decisions.length);
 }
 
 function fail(message) {
@@ -298,6 +305,7 @@ localForm.addEventListener('submit', event => {
         knownOn: inputs.get('published') || null,
         catalogFile: inputs.get('catalog'),
         recallFile: inputs.get('recall'),
+        source: inputs.get('source'),
     });
 });
 document.querySelector('#local-audit-download').addEventListener('click', () => downloadRecord(localRecord));

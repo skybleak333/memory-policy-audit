@@ -29,7 +29,7 @@ function runAudit(queries, catalog, recall, date, knownOn) {
     }
 }
 
-self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnly, catalogFile, recallFile, request } }) => {
+self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnly, catalogFile, recallFile, source, request } }) => {
     try {
         const { catalog, fullRecall, staleRecall, queries } = await ready;
         if (request.side === 'evaluation') {
@@ -46,10 +46,10 @@ self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnl
             throw new Error('Use a valid date in YYYY-MM-DD format.');
         }
         if (request.side === 'local') {
-            const inputs = await readLocalInputs(catalogFile, recallFile);
+            const inputs = await readLocalInputs(catalogFile, recallFile, source);
             const report = runAudit(queries, inputs.catalog, inputs.recall, date, knownOn);
             const record = captureDecision(inputs.catalog.revisions, inputs.recall, report);
-            self.postMessage({ request, record, recall: inputs.recall });
+            self.postMessage({ request, record, recall: inputs.recall, source });
             return;
         }
         const recall = staleOnly ? staleRecall : fullRecall;

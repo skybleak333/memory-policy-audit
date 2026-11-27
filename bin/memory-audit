@@ -8,18 +8,22 @@ use MemoryPolicyAudit\Audit;
 use MemoryPolicyAudit\Catalog;
 use MemoryPolicyAudit\DecisionComparison;
 use MemoryPolicyAudit\DecisionRecord;
+use MemoryPolicyAudit\KnowledgeSearch;
 use MemoryPolicyAudit\Relate;
 
 require __DIR__.'/../src/Audit.php';
 require __DIR__.'/../src/Catalog.php';
 require __DIR__.'/../src/DecisionComparison.php';
 require __DIR__.'/../src/DecisionRecord.php';
+require __DIR__.'/../src/KnowledgeSearch.php';
 require __DIR__.'/../src/Relate.php';
 
 const USAGE = <<<'TEXT'
     php bin/memory-audit demo [--as-of=YYYY-MM-DD] [--known-on=YYYY-MM-DD] [--json | --record]
     php bin/memory-audit audit --catalog=FILE --recall=FILE [--as-of=YYYY-MM-DD] [--known-on=YYYY-MM-DD] [--json | --record]
+    php bin/memory-audit audit --catalog=FILE --knowledge-search=FILE [--as-of=YYYY-MM-DD] [--known-on=YYYY-MM-DD] [--json | --record]
     php bin/memory-audit audit --catalog=FILE --bank=BANK --query=QUESTION [--as-of=YYYY-MM-DD] [--known-on=YYYY-MM-DD] [--json | --record]
+    php bin/memory-audit audit --catalog=FILE --knowledge-bank=BANK --query=QUESTION [--as-of=YYYY-MM-DD] [--known-on=YYYY-MM-DD] [--json | --record]
     php bin/memory-audit replay --record=FILE [--json]
     php bin/memory-audit compare --before=FILE --after=FILE [--json]
     php bin/memory-audit eval --dataset=FILE [--json]
@@ -27,7 +31,7 @@ const USAGE = <<<'TEXT'
     --as-of selects the effective date. --known-on limits the catalog to published revisions.
     --record writes a replayable decision record to stdout in audit and demo mode.
     --relate=PATH selects the Relate CLI (defaults to relate on PATH).
-    Live recall uses HINDSIGHT_URL and optional HINDSIGHT_API_KEY.
+    Live Hindsight requests use HINDSIGHT_URL and optional HINDSIGHT_API_KEY.
     TEXT;
 
 function readJson(string $path): array
@@ -68,22 +72,30 @@ function parseOptions(array $arguments, array $allowed, array $flags): array
     return $options;
 }
 
-function liveRecall(string $bank, string $question, string $asOf): array
+function hindsightClient(): Hindsight
 {
     $autoload = __DIR__.'/../vendor/autoload.php';
     if (!is_file($autoload)) {
-        throw new RuntimeException('Run composer install before using live Hindsight recall.');
+        throw new RuntimeException('Run composer install before using a live Hindsight bank.');
     }
     require $autoload;
 
     $url = getenv('HINDSIGHT_URL');
     if ($url === false || $url === '') {
-        throw new InvalidArgumentException('Set HINDSIGHT_URL for live recall.');
+        throw new InvalidArgumentException('Set HINDSIGHT_URL to use a live Hindsight bank.');
     }
 
-    $client = new Hindsight($url, apiKey: getenv('HINDSIGHT_API_KEY') ?: null);
+    return new Hindsight($url, apiKey: getenv('HINDSIGHT_API_KEY') ?: null);
+}
 
-    return $client->recall($bank, $question, queryTimestamp: $asOf.'T23:59:59Z')->raw;
+function liveKnowledgeSearch(string $bank, string $question): array
+{
+    $client = hindsightClient();
+    if (!method_exists($client, 'searchKnowledgeBank')) {
+        throw new RuntimeException('Live knowledge search needs hindsight-php 0.18 or later.');
+    }
+
+    return KnowledgeSearch::toRecall($client->searchKnowledgeBank($bank, $question));
 }
 
 /** @return array{Catalog, array} */
@@ -98,14 +110,19 @@ function auditInputs(string $mode, array $options, string $asOf): array
     }
     $catalog = new Catalog(readJson($options['catalog']));
 
-    if (isset($options['recall']) && !isset($options['bank']) && !isset($options['query'])) {
-        return [$catalog, readJson($options['recall'])];
+    $sources = array_intersect_key($options, array_flip(['recall', 'knowledge-search', 'bank', 'knowledge-bank']));
+    $live = isset($options['bank']) || isset($options['knowledge-bank']);
+    if (count($sources) !== 1 || $live !== isset($options['query'])) {
+        throw new InvalidArgumentException('Choose one input: --recall=FILE, --knowledge-search=FILE, --bank=BANK with --query, or --knowledge-bank=BANK with --query.');
     }
-    if (!isset($options['recall']) && isset($options['bank'], $options['query'])) {
-        return [$catalog, liveRecall($options['bank'], $options['query'], $asOf)];
-    }
+    $recall = match (array_key_first($sources)) {
+        'recall' => readJson($options['recall']),
+        'knowledge-search' => KnowledgeSearch::toRecall(readJson($options['knowledge-search'])),
+        'bank' => hindsightClient()->recall($options['bank'], $options['query'], queryTimestamp: $asOf.'T23:59:59Z')->raw,
+        'knowledge-bank' => liveKnowledgeSearch($options['knowledge-bank'], $options['query']),
+    };
 
-    throw new InvalidArgumentException('Use --recall=FILE for a saved response or --bank=BANK and --query=QUESTION for live recall.');
+    return [$catalog, $recall];
 }
 
 function printable(string $text): string
@@ -287,7 +304,7 @@ try {
 
     $allowed = match ($mode) {
         'demo' => ['as-of', 'known-on'],
-        'audit' => ['as-of', 'known-on', 'catalog', 'recall', 'bank', 'query'],
+        'audit' => ['as-of', 'known-on', 'catalog', 'recall', 'knowledge-search', 'bank', 'knowledge-bank', 'query'],
         'replay' => ['record'],
         'compare' => ['before', 'after'],
         'eval' => ['dataset'],

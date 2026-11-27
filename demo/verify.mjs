@@ -90,6 +90,29 @@ try {
     } finally {
         customDb.free();
     }
+
+    const knowledge = await readLocalInputs(
+        new Blob([await read('examples/policies.json')]),
+        new Blob([await read('examples/knowledge-search.json')]),
+        'knowledge',
+    );
+    const knowledgeDb = new RelateDb();
+    try {
+        const date = '2026-11-23';
+        seed(knowledgeDb, { nodes, edges }, knowledge.catalog.revisions);
+        const report = audit(knowledgeDb, successors, knowledge.catalog.revisions, knowledge.recall, date);
+        assert.deepEqual(report.decisions.map(({ status }) => status), ['superseded', 'not_yet_effective', 'unverified']);
+        assert.deepEqual(report.context.map(({ document_id }) => document_id), ['annual-refunds-v3']);
+        assert.deepEqual(
+            cli('audit', '--catalog=examples/policies.json', '--knowledge-search=examples/knowledge-search.json', '--as-of=' + date, '--json'),
+            report,
+        );
+        const file = join(replayDirectory, 'knowledge-audit.json');
+        await writeFile(file, JSON.stringify(captureDecision(knowledge.catalog.revisions, knowledge.recall, report)));
+        assert.deepEqual(cli('replay', '--record=' + file, '--json'), report);
+    } finally {
+        knowledgeDb.free();
+    }
 } finally {
     await rm(replayDirectory, { recursive: true, force: true });
 }

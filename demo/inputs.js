@@ -88,6 +88,28 @@ function readRecall(data) {
     }) };
 }
 
+function readKnowledgeSearch(data) {
+    if (!Array.isArray(data?.results)) {
+        throw new Error('The knowledge search response must contain a results list.');
+    }
+    const results = [];
+    for (const hit of data.results) {
+        if (hit === null || typeof hit !== 'object' || Array.isArray(hit) || Object.keys(hit).length === 0) {
+            throw new Error('Each knowledge passage must be an object.');
+        }
+        const text = hit.text;
+        if (text == null || (typeof text === 'string' && text.trim() === '')) continue;
+        if (typeof text !== 'string') throw new Error('A knowledge passage needs string or null text.');
+
+        const documentId = requiredString(hit.document_id, 'Knowledge passage document_id');
+        if (!Number.isSafeInteger(hit.index) || hit.index < 0) {
+            throw new Error('A knowledge passage needs a non-negative index.');
+        }
+        results.push({ id: documentId + '#' + hit.index, document_id: documentId, text });
+    }
+    return { results };
+}
+
 async function readFile(file, label) {
     try {
         return JSON.parse(await file.text());
@@ -96,10 +118,11 @@ async function readFile(file, label) {
     }
 }
 
-export async function readLocalInputs(catalogFile, recallFile) {
-    const [catalog, recall] = await Promise.all([
+export async function readLocalInputs(catalogFile, recallFile, source = 'recall') {
+    const [catalog, savedResponse] = await Promise.all([
         readFile(catalogFile, 'Policy catalog'),
-        readFile(recallFile, 'Saved recall'),
+        readFile(recallFile, 'Saved Hindsight response'),
     ]);
-    return { catalog: readCatalog(catalog), recall: readRecall(recall) };
+    const recall = source === 'knowledge' ? readKnowledgeSearch(savedResponse) : readRecall(savedResponse);
+    return { catalog: readCatalog(catalog), recall };
 }

@@ -1,0 +1,33 @@
+{
+    "results": [
+        {
+            "document_id": "annual-refunds-v1",
+            "filename": "annual-refunds-2026-09.md",
+            "media_type": "text",
+            "index": 0,
+            "text": "Annual plans have a 30-day refund window."
+        },
+        {
+            "document_id": "annual-refunds-v4",
+            "filename": "annual-refunds-2026-12.md",
+            "media_type": "text",
+            "index": 0,
+            "text": "Annual plans have a 7-day refund window."
+        },
+        {
+            "document_id": "support-chat",
+            "filename": "support-chat.md",
+            "media_type": "text",
+            "index": 0,
+            "text": "A customer says refunds are available for 60 days."
+        },
+        {
+            "document_id": "returns-sign",
+            "filename": "returns-sign.jpg",
+            "media_type": "image",
+            "index": 0,
+            "text": null
+        }
+    ],
+    "trace": null
+}

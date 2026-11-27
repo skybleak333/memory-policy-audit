@@ -9,13 +9,18 @@ permissions:
 
 jobs:
   audit:
-    name: Audit on PHP ${{ matrix.php }}
+    name: Audit on PHP ${{ matrix.php }}${{ matrix.hindsight && format(' with Hindsight {0}', matrix.hindsight) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.2', '8.4']
+        include:
+          - php: '8.2'
+          - php: '8.4'
+            hindsight: '1.2.3'
+          - php: '8.4'
+            hindsight: '1.3.0'
     env:
       DO_NOT_TRACK: '1'
       HINDSIGHT_API_LLM_PROVIDER: none
@@ -74,10 +79,12 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Start local Hindsight 1.2.3
+      - name: Start local Hindsight
         if: matrix.php == '8.4'
+        env:
+          HINDSIGHT_VERSION: ${{ matrix.hindsight }}
         run: |
-          python -m pip install --quiet 'hindsight-api-slim[local-onnx,embedded-db]==1.2.3'
+          python -m pip install --quiet "hindsight-api-slim[local-onnx,embedded-db]==$HINDSIGHT_VERSION"
           nohup hindsight-api > "$RUNNER_TEMP/hindsight.log" 2>&1 &
           for attempt in $(seq 1 150); do
             if curl -sf http://127.0.0.1:8888/health > /dev/null; then break; fi
@@ -92,6 +99,12 @@ jobs:
         run: |
           composer install --no-interaction --no-progress --prefer-dist
           php tests/live.php "$RUNNER_TEMP/relate"
+
+      - name: Verify search against a live Hindsight Knowledge Bank
+        if: matrix.hindsight == '1.3.0'
+        env:
+          HINDSIGHT_URL: http://127.0.0.1:8888
+        run: php tests/live-knowledge.php "$RUNNER_TEMP/relate"
 
       - name: Verify the actual Laravel AI prompt with audited memory
         if: matrix.php == '8.4'

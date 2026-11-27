@@ -155,10 +155,10 @@
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "4b424e55cfe576821b8d054b07cb9ff7d4a53998"
+                "reference": "fb9a219907083bc9bb1f75d138ae77ca70eb6872"
             },
             "require": {
-                "fedoseev/hindsight-php": "^0.15 || ^0.16 || ^0.17",
+                "fedoseev/hindsight-php": "^0.15 || ^0.16 || ^0.17 || ^0.18",
                 "php": "^8.2"
             },
             "type": "library",
