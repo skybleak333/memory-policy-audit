@@ -6,12 +6,14 @@ use MemoryPolicyAudit\Audit;
 use MemoryPolicyAudit\Catalog;
 use MemoryPolicyAudit\DecisionComparison;
 use MemoryPolicyAudit\DecisionRecord;
+use MemoryPolicyAudit\KnowledgeSearch;
 use MemoryPolicyAudit\Relate;
 
 require __DIR__.'/../src/Audit.php';
 require __DIR__.'/../src/Catalog.php';
 require __DIR__.'/../src/DecisionComparison.php';
 require __DIR__.'/../src/DecisionRecord.php';
+require __DIR__.'/../src/KnowledgeSearch.php';
 require __DIR__.'/../src/Relate.php';
 
 function same(mixed $expected, mixed $actual): void
@@ -239,5 +241,47 @@ try {
 } catch (InvalidArgumentException $error) {
     same('Revision annual-refunds-v2 must supersede an earlier revision of the same policy.', $error->getMessage());
 }
+
+$pdfCatalogData = json_decode(file_get_contents(__DIR__.'/../examples/pdf-policies.json'), true, flags: JSON_THROW_ON_ERROR);
+$pdfCatalog = new Catalog($pdfCatalogData);
+$pdfCitation = $pdfCatalogData['revisions'][1]['citation'];
+$pdfHits = json_decode(file_get_contents(__DIR__.'/../examples/knowledge-search-pdf.json'), true, flags: JSON_THROW_ON_ERROR);
+$pdfRecall = KnowledgeSearch::toRecall($pdfHits);
+$pdfReport = $audit->run($pdfCatalog, $pdfRecall, '2026-11-23');
+same([2], array_column($pdfReport['decisions'], 'source_page'));
+same([[
+    'text' => 'Atlas kettles can be returned within fourteen days of delivery.',
+    'citation' => $pdfCitation.'#page=2',
+    'document_id' => 'atlas-manual',
+    'source_page' => 2,
+]], $pdfReport['context']);
+$pdfRecord = DecisionRecord::capture($pdfCatalog, $pdfRecall, $pdfReport);
+same('memory-policy-audit/v3', $pdfRecord['format']);
+same([null, $pdfCatalogData['revisions'][1]['excerpt'], null], array_column($pdfRecord['recall']['results'], 'text'));
+same($pdfReport, DecisionRecord::replay($pdfRecord, $audit));
+$wrongPage = $pdfRecord;
+$wrongPage['report']['context'][0]['source_page'] = 1;
+try {
+    DecisionRecord::replay($wrongPage, $audit);
+    throw new RuntimeException('A changed PDF page passed replay.');
+} catch (RuntimeException $error) {
+    same('Decision record does not match the replayed audit.', $error->getMessage());
+}
+
+$stalePdf = $audit->run($pdfCatalog, ['results' => [$pdfRecall['results'][2]]], '2026-11-23');
+same(['superseded'], array_column($stalePdf['decisions'], 'status'));
+same([$pdfCitation], array_column($stalePdf['context'], 'citation'));
+same([], array_column($stalePdf['context'], 'source_page'));
+
+$pinned = $pdfCatalogData;
+$pinned['revisions'][1]['citation'] .= '#approved-excerpt';
+$pinnedReport = $audit->run(new Catalog($pinned), $pdfRecall, '2026-11-23');
+same([$pinned['revisions'][1]['citation']], array_column($pinnedReport['context'], 'citation'));
+same([], array_column($pinnedReport['context'], 'source_page'));
+
+$pdfHits['results'][1]['filename'] = 'atlas-manual.docx';
+$docx = $audit->run($pdfCatalog, KnowledgeSearch::toRecall($pdfHits), '2026-11-23');
+same([$pdfCitation], array_column($docx['context'], 'citation'));
+same([], array_column($docx['context'], 'source_page'));
 
 echo "Relate audit scenarios passed.\n";

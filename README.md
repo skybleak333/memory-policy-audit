@@ -105,6 +105,17 @@ HINDSIGHT_URL=http://127.0.0.1:8888 php bin/memory-audit audit \
 php bin/memory-audit replay --record=decision.json
 ```
 
+### Cite a PDF page
+
+When a passage from the current PDF revision contains the approved excerpt, the audit adds `source_page` and a `#page=` fragment to the citation in the catalog. A later hit can supply the page for the same document when an earlier hit only found another section. A citation with its own fragment takes precedence. When recall finds only an older PDF, the audit uses the current revision's catalog citation.
+
+```sh
+php bin/memory-audit audit --catalog=examples/pdf-policies.json \
+  --knowledge-search=examples/knowledge-search-pdf.json --as-of=2026-11-23 --json
+```
+
+The example finds the approved returns rule on [page 2 of the manual](https://skybleak333.github.io/memory-policy-audit/examples/atlas-manual.pdf#page=2). Run it in the browser with the same catalog and saved search under **Audit your own JSON**. [PDF catalog](examples/pdf-policies.json) · [Saved PDF search](examples/knowledge-search-pdf.json) · [PHP file upload](https://github.com/skybleak333/hindsight-php#upload-a-pdf-and-cite-a-page)
+
 ## Replay a past decision
 
 [Open the November 5 example](https://skybleak333.github.io/memory-policy-audit/?as-of=2026-11-05&known-on=2026-11-05&recall=stale). The 14-day revision took effect on November 1 and was published on November 10. The agent would have found the 21-day rule in the catalog on November 5. Move **Published by** to November 10 to see the corrected 14-day answer for the same November 5 case.
@@ -118,7 +129,7 @@ php bin/memory-audit demo --as-of=2026-11-05 --known-on=2026-11-10
 
 ## Save a decision and verify it offline
 
-Click **Download decision JSON** in the browser demo or use `--record` with the CLI. A decision record contains the date selection, normalized policy catalog, recalled source IDs, and the report. It saves recalled wording only when the audit used that wording in context. Approved excerpts are part of the catalog snapshot.
+Click **Download decision JSON** in the browser demo or use `--record` with the CLI. A decision record contains the date selection, normalized policy catalog, recalled source IDs, and the report. It saves recalled wording used in context. For a PDF page citation it saves the approved excerpt and page evidence. Approved excerpts are also part of the catalog snapshot.
 
 ```sh
 php bin/memory-audit audit --catalog=examples/policies.json \
@@ -127,7 +138,7 @@ php bin/memory-audit audit --catalog=examples/policies.json \
 php bin/memory-audit replay --record=decision.json
 ```
 
-Replay uses the file and a local Relate executable. It recomputes the report from the saved inputs and exits with an error if the result differs. A report with conflicting revisions is exported as `memory-policy-audit/v2` and replay verifies the listed sources. Records in the original `v1` format still replay. Associate the record with your application request in your audit log to track its origin.
+Replay uses the file and a local Relate executable. It recomputes the report from the saved inputs and exits with an error if the result differs. Reports with conflicts use `memory-policy-audit/v2`. A PDF page citation uses `v3`. Replay also supports the original `v1` format. Associate the record with your application request in your audit log to track its origin.
 
 ## Compare two decisions
 

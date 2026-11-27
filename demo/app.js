@@ -59,6 +59,7 @@ function element(tag, text, className = '') {
 function reason(decision) {
     switch (decision.status) {
         case 'current':
+            if (decision.source_page !== undefined) return 'The approved wording appears on page ' + decision.source_page + '.';
             return 'This is the current source on the selected date.';
         case 'superseded':
             if (decision.resolved_to) {
@@ -160,7 +161,9 @@ function displayLocalAudit({ record, recall, source, error }) {
     list.replaceChildren();
     for (const entry of context) {
         const item = element('li', '', 'decision');
-        item.append(element('p', entry.text, 'fact'), element('p', entry.citation, 'citation'));
+        const citation = element(entry.source_page === undefined ? 'p' : 'a', entry.citation, 'citation');
+        if (entry.source_page !== undefined) citation.href = entry.citation;
+        item.append(element('p', entry.text, 'fact'), citation);
         if (entry.recovered_from) {
             item.append(element('p', 'Recovered from ' + entry.recovered_from + '.', 'reason'));
         }

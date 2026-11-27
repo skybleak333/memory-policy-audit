@@ -33,11 +33,18 @@ final class KnowledgeSearch
             if (!is_int($index) || $index < 0) {
                 throw new InvalidArgumentException('A knowledge passage needs a non-negative index.');
             }
-            $results[] = [
+            $result = [
                 'id' => $documentId.'#'.$index,
                 'document_id' => $documentId,
                 'text' => $text,
             ];
+            $page = $hit['page'] ?? null;
+            $filename = $hit['filename'] ?? null;
+            if (($hit['media_type'] ?? null) === 'document' && is_string($filename)
+                && str_ends_with(strtolower($filename), '.pdf') && is_int($page) && $page > 0 && $page <= 9_007_199_254_740_991) {
+                $result['source_page'] = $page;
+            }
+            $results[] = $result;
         }
 
         return ['results' => $results];

@@ -110,8 +110,14 @@ final class Audit
                             'citation' => $revision['citation'],
                             'document_id' => $documentId,
                         ];
+                        $currentDocuments[$documentId] = $index;
                     }
-                    $currentDocuments[$documentId] = true;
+                    $contextIndex = $currentDocuments[$documentId];
+                    if (!isset($context[$contextIndex]['source_page']) && ($page = self::verifiedPage($revision, $result)) !== null) {
+                        $decision['source_page'] = $page;
+                        $context[$contextIndex]['citation'] .= '#page='.$page;
+                        $context[$contextIndex]['source_page'] = $page;
+                    }
                 }
             }
 
@@ -132,7 +138,7 @@ final class Audit
                 'document_id' => $id,
                 'recovered_from' => $decisions[$index]['document_id'],
             ];
-            $currentDocuments[$id] = true;
+            $currentDocuments[$id] = $index;
         }
 
         ksort($context);
@@ -148,5 +154,21 @@ final class Audit
         }
 
         return $report;
+    }
+
+    private static function verifiedPage(array $revision, array $result): ?int
+    {
+        $page = $result['source_page'] ?? null;
+        $excerpt = $revision['excerpt'];
+        $citation = $revision['citation'];
+        if (!is_int($page) || $page < 1 || $page > 9_007_199_254_740_991 || $excerpt === null
+            || str_contains($citation, '#') || !str_ends_with(strtolower((string) parse_url($citation, PHP_URL_PATH)), '.pdf')) {
+            return null;
+        }
+
+        $normalize = static fn (string $text): string => trim(preg_replace('/[\x{00a0} \t\r\n\f\x0b]+/u', ' ', $text) ?? $text, ' ');
+        $approved = $normalize($excerpt);
+
+        return $approved !== '' && str_contains($normalize($result['text']), $approved) ? $page : null;
     }
 }

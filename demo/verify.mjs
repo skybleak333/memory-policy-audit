@@ -113,6 +113,26 @@ try {
     } finally {
         knowledgeDb.free();
     }
+
+    const pdf = await readLocalInputs(
+        new Blob([await read('examples/pdf-policies.json')]),
+        new Blob([await read('examples/knowledge-search-pdf.json')]),
+        'knowledge',
+    );
+    const pdfDb = new RelateDb();
+    try {
+        seed(pdfDb, { nodes, edges }, pdf.catalog.revisions);
+        const report = audit(pdfDb, successors, pdf.catalog.revisions, pdf.recall, '2026-11-23');
+        const record = captureDecision(pdf.catalog.revisions, pdf.recall, report);
+        const file = join(replayDirectory, 'pdf-decision.json');
+        await writeFile(file, JSON.stringify(record));
+        assert.equal(record.format, 'memory-policy-audit/v3');
+        assert.equal(report.context[0].source_page, 2);
+        assert.deepEqual(record, cli('audit', '--catalog=examples/pdf-policies.json', '--knowledge-search=examples/knowledge-search-pdf.json', '--as-of=2026-11-23', '--record'));
+        assert.deepEqual(cli('replay', '--record=' + file, '--json'), report);
+    } finally {
+        pdfDb.free();
+    }
 } finally {
     await rm(replayDirectory, { recursive: true, force: true });
 }

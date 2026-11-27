@@ -11,6 +11,7 @@ final class DecisionRecord
 {
     private const ORIGINAL_FORMAT = 'memory-policy-audit/v1';
     private const CONFLICT_FORMAT = 'memory-policy-audit/v2';
+    private const PAGE_FORMAT = 'memory-policy-audit/v3';
 
     /** Capture the inputs of a completed audit and the report it produced. */
     public static function capture(Catalog $catalog, array $recall, array $report): array
@@ -19,15 +20,25 @@ final class DecisionRecord
         foreach ($report['decisions'] as $index => $decision) {
             $documentId = $decision['document_id'];
             $textUsed = $decision['status'] === 'current' && $catalog->revisions[$documentId]['excerpt'] === null;
-            $results[] = [
+            $result = [
                 'id' => $decision['memory_id'],
                 'document_id' => $documentId,
                 'text' => $textUsed ? $recall['results'][$index]['text'] : null,
             ];
+            if (isset($decision['source_page'])) {
+                // The matched approved wording is enough to replay the citation.
+                $result['text'] = $catalog->revisions[$documentId]['excerpt'];
+                $result['source_page'] = $decision['source_page'];
+            }
+            $results[] = $result;
         }
 
         return [
-            'format' => isset($report['conflicts']) ? self::CONFLICT_FORMAT : self::ORIGINAL_FORMAT,
+            'format' => match (true) {
+                array_column($report['context'], 'source_page') !== [] => self::PAGE_FORMAT,
+                isset($report['conflicts']) => self::CONFLICT_FORMAT,
+                default => self::ORIGINAL_FORMAT,
+            },
             'catalog' => ['revisions' => array_values($catalog->revisions)],
             'recall' => ['results' => $results],
             'report' => $report,
@@ -37,7 +48,7 @@ final class DecisionRecord
     public static function replay(array $record, Audit $audit): array
     {
         $format = $record['format'] ?? null;
-        if ($format !== self::ORIGINAL_FORMAT && $format !== self::CONFLICT_FORMAT) {
+        if (!in_array($format, [self::ORIGINAL_FORMAT, self::CONFLICT_FORMAT, self::PAGE_FORMAT], true)) {
             throw new InvalidArgumentException('Unsupported decision record format.');
         }
 
@@ -56,7 +67,7 @@ final class DecisionRecord
             if (!is_array($result) || !array_key_exists('text', $result)) {
                 throw new InvalidArgumentException('Each recorded recall result needs a text field.');
             }
-            // Audit validates all recall text. Only text used in context is persisted.
+            // Audit validates all recall text. Unused wording is omitted from the record.
             $result['text'] ??= '[omitted from decision record]';
         }
         unset($result);

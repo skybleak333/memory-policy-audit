@@ -38,6 +38,7 @@
                     "document_id": {"type": "string"},
                     "text": {"type": "string"},
                     "citation": {"type": "string"},
+                    "source_page": {"type": "integer", "minimum": 1},
                     "recovered_from": {"type": "string"}
                 }
             }
@@ -58,6 +59,7 @@
                     "effective_on": {"type": "string", "format": "date"},
                     "published_on": {"type": "string", "format": "date"},
                     "citation": {"type": "string"},
+                    "source_page": {"type": "integer", "minimum": 1},
                     "superseded_by": {"type": "array", "items": {"type": "string"}},
                     "current_revisions": {"type": "array", "items": {"type": "string"}},
                     "resolved_to": {"type": "string"}

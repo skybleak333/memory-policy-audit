@@ -105,7 +105,12 @@ function readKnowledgeSearch(data) {
         if (!Number.isSafeInteger(hit.index) || hit.index < 0) {
             throw new Error('A knowledge passage needs a non-negative index.');
         }
-        results.push({ id: documentId + '#' + hit.index, document_id: documentId, text });
+        const result = { id: documentId + '#' + hit.index, document_id: documentId, text };
+        if (hit.media_type === 'document' && typeof hit.filename === 'string' && hit.filename.toLowerCase().endsWith('.pdf')
+            && Number.isSafeInteger(hit.page) && hit.page > 0) {
+            result.source_page = hit.page;
+        }
+        results.push(result);
     }
     return { results };
 }

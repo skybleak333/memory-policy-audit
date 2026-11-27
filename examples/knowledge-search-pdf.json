@@ -1,0 +1,29 @@
+{
+    "results": [
+        {
+            "document_id": "atlas-manual",
+            "filename": "atlas-manual.pdf",
+            "media_type": "document",
+            "index": 0,
+            "page": 1,
+            "text": "Atlas kettle setup. Press the blue button to boil water."
+        },
+        {
+            "document_id": "atlas-manual",
+            "filename": "atlas-manual.pdf",
+            "media_type": "document",
+            "index": 1,
+            "page": 2,
+            "text": "Returns\nAtlas kettles can be returned\nwithin fourteen days of delivery.",
+            "document_url": "/v1/default/knowledge-banks/manuals/documents/atlas-manual/file"
+        },
+        {
+            "document_id": "atlas-manual-v1",
+            "filename": "atlas-manual-v1.pdf",
+            "media_type": "document",
+            "index": 0,
+            "page": 1,
+            "text": "Atlas kettles can be returned within seven days of delivery."
+        }
+    ]
+}

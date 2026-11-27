@@ -335,6 +335,17 @@ try {
     assert.match(await passages.nth(2).innerText(), /Unverified/);
     assert.deepEqual(requests, []);
     console.log('The browser audits saved Knowledge Bank search text and skips media without text.');
+
+    await form.getByLabel('Policy catalog').setInputFiles(resolve(dist, 'examples/pdf-policies.json'));
+    await form.getByLabel('Saved Hindsight response').setInputFiles(resolve(dist, 'examples/knowledge-search-pdf.json'));
+    await form.getByRole('button', { name: 'Run audit' }).click();
+    const sourceLink = localContext.getByRole('link', { name: /atlas-manual\.pdf#page=2/ });
+    assert.equal(await sourceLink.getAttribute('href'), 'https://skybleak333.github.io/memory-policy-audit/examples/atlas-manual.pdf#page=2');
+    assert.equal(await localContext.getByRole('link').count(), 1);
+    assert.match(await passages.nth(1).innerText(), /approved wording appears on page 2/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    assert.deepEqual(requests, []);
+    console.log('The browser links to the PDF page that contains the approved excerpt, without uploading the inputs.');
 } finally {
     await browser?.close();
     for (const instance of [policy, caller]) instance?.server.close();

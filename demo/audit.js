@@ -6,6 +6,16 @@ function isPublished(revision, knownOn) {
     return knownOn === null || publicationDate(revision) <= knownOn;
 }
 
+function verifiedPage(revision, result) {
+    const page = result.source_page;
+    if (!Number.isSafeInteger(page) || page < 1 || revision.excerpt == null
+        || revision.citation.includes('#') || !new URL(revision.citation).pathname.toLowerCase().endsWith('.pdf')) return null;
+
+    const normalize = text => text.replace(/[\u00a0 \t\r\n\f\v]+/gu, ' ').replace(/^ +| +$/gu, '');
+    const approved = normalize(revision.excerpt);
+    return approved !== '' && normalize(result.text).includes(approved) ? page : null;
+}
+
 // PHP sorts IDs by UTF-8 bytes. Code point order gives the same ordering in JavaScript.
 function compareIds(left, right) {
     const length = Math.min(left.length, right.length);
@@ -49,7 +59,7 @@ export function audit(db, statement, revisions, recall, date, knownOn = null) {
     const decisions = [];
     const context = [];
     const conflicts = new Map();
-    const currentDocuments = new Set();
+    const currentDocuments = new Map();
     const recoverable = new Map();
     for (const [index, result] of recall.results.entries()) {
         const revision = catalog.get(result.document_id);
@@ -89,8 +99,17 @@ export function audit(db, statement, revisions, recall, date, knownOn = null) {
                 decision.status = 'current';
                 if (revision.excerpt == null || !currentDocuments.has(revision.id)) {
                     context[index] = { text: revision.excerpt ?? result.text, citation: revision.citation, document_id: revision.id };
+                    currentDocuments.set(revision.id, index);
                 }
-                currentDocuments.add(revision.id);
+                const entry = context[currentDocuments.get(revision.id)];
+                if (entry.source_page === undefined) {
+                    const page = verifiedPage(revision, result);
+                    if (page !== null) {
+                        decision.source_page = page;
+                        entry.citation += '#page=' + page;
+                        entry.source_page = page;
+                    }
+                }
             }
         }
         decisions.push(decision);
@@ -105,7 +124,7 @@ export function audit(db, statement, revisions, recall, date, knownOn = null) {
             document_id: replacement.id,
             recovered_from: decisions[index].document_id,
         };
-        currentDocuments.add(replacement.id);
+        currentDocuments.set(replacement.id, index);
     }
 
     const report = { as_of: date };
@@ -118,7 +137,9 @@ export function audit(db, statement, revisions, recall, date, knownOn = null) {
 export function captureDecision(revisions, recall, report) {
     const catalog = new Map(revisions.map(revision => [revision.id, revision]));
     return {
-        format: report.conflicts ? 'memory-policy-audit/v2' : 'memory-policy-audit/v1',
+        format: report.context.some(entry => entry.source_page !== undefined)
+            ? 'memory-policy-audit/v3'
+            : (report.conflicts ? 'memory-policy-audit/v2' : 'memory-policy-audit/v1'),
         catalog: { revisions: revisions.map(revision => ({
             id: revision.id,
             policy: revision.policy,
@@ -128,12 +149,16 @@ export function captureDecision(revisions, recall, report) {
             supersedes: [...new Set(revision.supersedes ?? [])],
             excerpt: revision.excerpt ?? null,
         })) },
-        recall: { results: report.decisions.map((decision, index) => ({
-            id: decision.memory_id,
-            document_id: decision.document_id,
-            text: decision.status === 'current' && catalog.get(decision.document_id).excerpt == null
-                ? recall.results[index].text : null,
-        })) },
+        recall: { results: report.decisions.map((decision, index) => {
+            const excerpt = catalog.get(decision.document_id)?.excerpt;
+            const useRecall = decision.status === 'current' && excerpt == null;
+            const result = { id: decision.memory_id, document_id: decision.document_id, text: useRecall ? recall.results[index].text : null };
+            if (decision.source_page !== undefined) {
+                result.text = excerpt;
+                result.source_page = decision.source_page;
+            }
+            return result;
+        }) },
         report,
     };
 }
