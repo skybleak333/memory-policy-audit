@@ -130,6 +130,26 @@ try {
         assert.equal(report.context[0].source_page, 2);
         assert.deepEqual(record, cli('audit', '--catalog=examples/pdf-policies.json', '--knowledge-search=examples/knowledge-search-pdf.json', '--as-of=2026-11-23', '--record'));
         assert.deepEqual(cli('replay', '--record=' + file, '--json'), report);
+
+        const nativeCatalog = structuredClone(pdf.catalog);
+        const nativeCitation = 'https://hindsight.example.test/api/v1/default/knowledge-banks/manuals/documents/atlas-%6danual/file';
+        const catalogFile = join(replayDirectory, 'native-pdf-catalog.json');
+        for (const [citation, page] of [
+            [nativeCitation, 2],
+            [nativeCitation + '#approved-excerpt', undefined],
+            [nativeCitation.replace('atlas-%6danual', 'atlas-manual-v1'), undefined],
+            ['https://hindsight.example.test/api/documents/atlas-manual/file', undefined],
+        ]) {
+            nativeCatalog.revisions[1].citation = citation;
+            await writeFile(catalogFile, JSON.stringify(nativeCatalog));
+            const nativeReport = audit(pdfDb, successors, nativeCatalog.revisions, pdf.recall, '2026-11-23');
+            assert.equal(nativeReport.context[0].source_page, page);
+            assert.equal(nativeReport.context[0].citation, page === undefined ? citation : citation + '#page=' + page);
+            const nativeRecord = captureDecision(nativeCatalog.revisions, pdf.recall, nativeReport);
+            await writeFile(file, JSON.stringify(nativeRecord));
+            assert.deepEqual(nativeRecord, cli('audit', '--catalog=' + catalogFile, '--knowledge-search=examples/knowledge-search-pdf.json', '--as-of=2026-11-23', '--record'));
+            assert.deepEqual(cli('replay', '--record=' + file, '--json'), nativeReport);
+        }
     } finally {
         pdfDb.free();
     }

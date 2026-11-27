@@ -162,7 +162,7 @@ final class Audit
         $excerpt = $revision['excerpt'];
         $citation = $revision['citation'];
         if (!is_int($page) || $page < 1 || $page > 9_007_199_254_740_991 || $excerpt === null
-            || str_contains($citation, '#') || !str_ends_with(strtolower((string) parse_url($citation, PHP_URL_PATH)), '.pdf')) {
+            || str_contains($citation, '#') || !self::isPdfCitation($citation, $revision['id'])) {
             return null;
         }
 
@@ -170,5 +170,18 @@ final class Audit
         $approved = $normalize($excerpt);
 
         return $approved !== '' && str_contains($normalize($result['text']), $approved) ? $page : null;
+    }
+
+    private static function isPdfCitation(string $citation, string $documentId): bool
+    {
+        $path = (string) parse_url($citation, PHP_URL_PATH);
+
+        if (str_ends_with(strtolower($path), '.pdf')) {
+            return true;
+        }
+
+        return preg_match('~/v1/default/knowledge-banks/[^/]+/documents/([^/]+)/file\z~', $path, $parts) === 1
+            && !preg_match('/%(?![0-9a-f]{2})/i', $parts[1])
+            && rawurldecode($parts[1]) === $documentId;
     }
 }

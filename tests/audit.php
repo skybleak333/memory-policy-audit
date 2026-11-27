@@ -259,6 +259,27 @@ $pdfRecord = DecisionRecord::capture($pdfCatalog, $pdfRecall, $pdfReport);
 same('memory-policy-audit/v3', $pdfRecord['format']);
 same([null, $pdfCatalogData['revisions'][1]['excerpt'], null], array_column($pdfRecord['recall']['results'], 'text'));
 same($pdfReport, DecisionRecord::replay($pdfRecord, $audit));
+
+$nativePdf = $pdfCatalogData;
+$nativeCitation = 'https://hindsight.example.test/api/v1/default/knowledge-banks/manuals/documents/atlas-%6danual/file';
+$nativePdf['revisions'][1]['citation'] = $nativeCitation;
+$nativeCatalog = new Catalog($nativePdf);
+$nativeReport = $audit->run($nativeCatalog, $pdfRecall, '2026-11-23');
+same([$nativeCitation.'#page=2'], array_column($nativeReport['context'], 'citation'));
+same([2], array_column($nativeReport['context'], 'source_page'));
+same($nativeReport, DecisionRecord::replay(DecisionRecord::capture($nativeCatalog, $pdfRecall, $nativeReport), $audit));
+
+foreach ([
+    $nativeCitation.'#approved-excerpt',
+    str_replace('atlas-%6danual', 'atlas-manual-v1', $nativeCitation),
+    'https://hindsight.example.test/api/documents/atlas-manual/file',
+] as $citationWithoutPage) {
+    $nativePdf['revisions'][1]['citation'] = $citationWithoutPage;
+    $noPageReport = $audit->run(new Catalog($nativePdf), $pdfRecall, '2026-11-23');
+    same([$citationWithoutPage], array_column($noPageReport['context'], 'citation'));
+    same([], array_column($noPageReport['context'], 'source_page'));
+}
+
 $wrongPage = $pdfRecord;
 $wrongPage['report']['context'][0]['source_page'] = 1;
 try {

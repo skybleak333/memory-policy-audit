@@ -6,10 +6,23 @@ function isPublished(revision, knownOn) {
     return knownOn === null || publicationDate(revision) <= knownOn;
 }
 
+function isPdfCitation(citation, documentId) {
+    const { pathname } = new URL(citation);
+    if (pathname.toLowerCase().endsWith('.pdf')) return true;
+
+    const file = /\/v1\/default\/knowledge-banks\/[^/]+\/documents\/([^/]+)\/file$/.exec(pathname);
+    if (file === null) return false;
+    try {
+        return decodeURIComponent(file[1]) === documentId;
+    } catch {
+        return false;
+    }
+}
+
 function verifiedPage(revision, result) {
     const page = result.source_page;
     if (!Number.isSafeInteger(page) || page < 1 || revision.excerpt == null
-        || revision.citation.includes('#') || !new URL(revision.citation).pathname.toLowerCase().endsWith('.pdf')) return null;
+        || revision.citation.includes('#') || !isPdfCitation(revision.citation, revision.id)) return null;
 
     const normalize = text => text.replace(/[\u00a0 \t\r\n\f\v]+/gu, ' ').replace(/^ +| +$/gu, '');
     const approved = normalize(revision.excerpt);
