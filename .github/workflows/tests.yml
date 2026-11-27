@@ -85,6 +85,9 @@ jobs:
           HINDSIGHT_VERSION: ${{ matrix.hindsight }}
         run: |
           python -m pip install --quiet "hindsight-api-slim[local-onnx,embedded-db]==$HINDSIGHT_VERSION"
+          if [ "$HINDSIGHT_VERSION" = '1.3.0' ]; then
+            export HINDSIGHT_API_KB_EMBEDDINGS_PROVIDER=text
+          fi
           nohup hindsight-api > "$RUNNER_TEMP/hindsight.log" 2>&1 &
           for attempt in $(seq 1 150); do
             if curl -sf http://127.0.0.1:8888/health > /dev/null; then break; fi
