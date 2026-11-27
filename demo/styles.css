@@ -100,7 +100,10 @@ h1 { max-width: 56rem; margin: 0; font-size: clamp(2.6rem, 6vw, 5rem); line-heig
 .evaluation .decision details { margin-top: 0.5rem; }
 .evaluation .decision pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.local-audit-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; margin-top: 1rem; }
+.local-audit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 1rem; }
+.local-audit-actions button { margin: 0; }
+.local-audit-actions a { color: var(--muted); font-size: 0.875rem; }
+.local-audit-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; margin-top: 1rem; scroll-margin-top: 1rem; }
 .local-audit-form label { display: grid; gap: 0.4rem; color: var(--muted); font-size: 0.9rem; }
 .local-audit-form :is(input, select) { width: 100%; min-width: 0; min-height: 2.75rem; padding: 0.4rem 0.55rem; border: 1px solid var(--line); border-radius: 0.45rem; color: #eef1ed; background: #141917; }
 .local-audit-form input::file-selector-button { padding: 0.3rem 0.55rem; margin-right: 0.55rem; border: 1px solid var(--line); border-radius: 0.3rem; background: var(--surface); color: var(--accent); cursor: pointer; }

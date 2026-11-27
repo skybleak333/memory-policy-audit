@@ -13,6 +13,7 @@ const evalStatus = document.querySelector('#evaluation-status');
 const evalResults = document.querySelector('#evaluation-results');
 const localForm = document.querySelector('#local-audit-form');
 const localSubmit = localForm.querySelector('button[type="submit"]');
+const pdfExampleButton = document.querySelector('#run-pdf-example');
 const localStatus = document.querySelector('#local-audit-status');
 const localReport = document.querySelector('#local-audit-report');
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
@@ -145,8 +146,9 @@ function conflictDetails(conflict) {
     return panel;
 }
 
-function displayLocalAudit({ record, recall, source, error }) {
+function displayLocalAudit({ record, recall, source, example, error }) {
     localSubmit.disabled = false;
+    pdfExampleButton.disabled = false;
     localRecord = record;
     localReport.hidden = Boolean(error);
     localStatus.classList.toggle('error', Boolean(error));
@@ -161,8 +163,14 @@ function displayLocalAudit({ record, recall, source, error }) {
     list.replaceChildren();
     for (const entry of context) {
         const item = element('li', '', 'decision');
-        const citation = element(entry.source_page === undefined ? 'p' : 'a', entry.citation, 'citation');
-        if (entry.source_page !== undefined) citation.href = entry.citation;
+        const citation = entry.source_page === undefined
+            ? element('p', entry.citation, 'citation')
+            : element('a', 'Open source PDF at page ' + entry.source_page, 'citation');
+        if (entry.source_page !== undefined) {
+            citation.href = entry.citation;
+            citation.target = '_blank';
+            citation.rel = 'noopener';
+        }
         item.append(element('p', entry.text, 'fact'), citation);
         if (entry.recovered_from) {
             item.append(element('p', 'Recovered from ' + entry.recovered_from + '.', 'reason'));
@@ -172,9 +180,12 @@ function displayLocalAudit({ record, recall, source, error }) {
     if (context.length === 0) list.append(element('li', 'No policy sent to the agent.', 'fact'));
     const knowledge = source === 'knowledge';
     displayDecisions(document.querySelector('#local-audit-decisions'), decisions, recall.results, knowledge);
-    localStatus.textContent = knowledge
+    const resultStatus = knowledge
         ? 'Relate checked ' + decisions.length + (decisions.length === 1 ? ' knowledge passage.' : ' knowledge passages.')
         : auditStatus(decisions.length);
+    localStatus.textContent = example === 'pdf'
+        ? 'PDF example · Effective ' + record.report.as_of + ' · ' + resultStatus
+        : resultStatus;
 }
 
 function fail(message) {
@@ -303,25 +314,36 @@ downloadButton.addEventListener('click', () => downloadRecord(decisionRecord));
 document.querySelector('#download-comparison').addEventListener('click', () => downloadRecord(comparisonRecord));
 document.querySelector('#download-selected').addEventListener('click', () => downloadRecord(decisionRecord));
 
-localForm.elements.effective.value = new Date().toISOString().slice(0, 10);
-localForm.addEventListener('change', () => {
-    localRequest++;
+function resetLocalAudit() {
     localRecord = undefined;
     localReport.hidden = true;
     localStatus.classList.remove('error');
     localStatus.textContent = '';
     localSubmit.disabled = false;
+    pdfExampleButton.disabled = false;
+}
+
+function runLocalAudit(inputs) {
+    resetLocalAudit();
+    localSubmit.disabled = true;
+    pdfExampleButton.disabled = true;
+    localStatus.textContent = 'Checking the version graph…';
+    worker.postMessage({ ...inputs, request: { id: ++localRequest, side: 'local' } });
+}
+
+function runPdfExample() {
+    runLocalAudit({ example: 'pdf', source: 'knowledge', date: '2026-11-23' });
+}
+
+localForm.elements.effective.value = new Date().toISOString().slice(0, 10);
+localForm.addEventListener('change', () => {
+    localRequest++;
+    resetLocalAudit();
 });
 localForm.addEventListener('submit', event => {
     event.preventDefault();
     const inputs = new FormData(localForm);
-    localSubmit.disabled = true;
-    localRecord = undefined;
-    localReport.hidden = true;
-    localStatus.classList.remove('error');
-    localStatus.textContent = 'Checking the version graph…';
-    worker.postMessage({
-        request: { id: ++localRequest, side: 'local' },
+    runLocalAudit({
         date: inputs.get('effective'),
         knownOn: inputs.get('published') || null,
         catalogFile: inputs.get('catalog'),
@@ -329,6 +351,7 @@ localForm.addEventListener('submit', event => {
         source: inputs.get('source'),
     });
 });
+pdfExampleButton.addEventListener('click', runPdfExample);
 document.querySelector('#local-audit-download').addEventListener('click', () => downloadRecord(localRecord));
 
 evalButton.addEventListener('click', () => {
@@ -345,6 +368,7 @@ worker.addEventListener('error', () => {
     displayEvaluation(null, error);
     displayLocalAudit({ error });
     evalButton.disabled = true;
+    pdfExampleButton.disabled = true;
     for (const field of localForm.elements) field.disabled = true;
 });
 for (const date of dates) date.addEventListener('change', show);
@@ -360,3 +384,4 @@ compareKnownOn.value = options.get('compare-known-on') ?? '';
 document.querySelector('#comparison-options').open = Boolean(compareKnownOn.value);
 staleOnly.checked = options.get('recall') === 'stale';
 show();
+if (options.get('example') === 'pdf') runPdfExample();

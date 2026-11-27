@@ -1,7 +1,7 @@
 import init, { RelateDb } from './relate/relate.js';
 import { audit, captureDecision, seed } from './audit.js';
 import { evaluateDataset } from './evaluation.js';
-import { isDate, readLocalInputs } from './inputs.js';
+import { isDate, normalizeAuditInputs, readLocalInputs } from './inputs.js';
 
 async function read(file) {
     const response = await fetch(new URL(file, import.meta.url));
@@ -19,6 +19,18 @@ const ready = (async () => {
     return { catalog, fullRecall, staleRecall, queries: { nodes, edges, successors } };
 })();
 
+async function readPdfExample() {
+    const [catalog, search] = await Promise.all([
+        read('examples/pdf-policies.json'),
+        read('examples/knowledge-search-pdf.json'),
+    ]);
+    for (const revision of catalog.revisions) {
+        const filename = new URL(revision.citation).pathname.split('/').at(-1);
+        revision.citation = new URL('examples/' + filename, import.meta.url).href;
+    }
+    return normalizeAuditInputs(catalog, search, 'knowledge');
+}
+
 function runAudit(queries, catalog, recall, date, knownOn) {
     const db = new RelateDb();
     try {
@@ -29,7 +41,7 @@ function runAudit(queries, catalog, recall, date, knownOn) {
     }
 }
 
-self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnly, catalogFile, recallFile, source, request } }) => {
+self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnly, catalogFile, recallFile, source, example, request } }) => {
     try {
         const { catalog, fullRecall, staleRecall, queries } = await ready;
         if (request.side === 'evaluation') {
@@ -46,10 +58,12 @@ self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnl
             throw new Error('Use a valid date in YYYY-MM-DD format.');
         }
         if (request.side === 'local') {
-            const inputs = await readLocalInputs(catalogFile, recallFile, source);
+            const inputs = example === 'pdf'
+                ? await readPdfExample()
+                : await readLocalInputs(catalogFile, recallFile, source);
             const report = runAudit(queries, inputs.catalog, inputs.recall, date, knownOn);
             const record = captureDecision(inputs.catalog.revisions, inputs.recall, report);
-            self.postMessage({ request, record, recall: inputs.recall, source });
+            self.postMessage({ request, record, recall: inputs.recall, source, example });
             return;
         }
         const recall = staleOnly ? staleRecall : fullRecall;

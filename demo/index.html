@@ -89,21 +89,10 @@
         <section id="local-audit" class="context evaluation" aria-labelledby="local-audit-title">
             <h2 id="local-audit-title">Audit your own JSON</h2>
             <p class="fact">Relate reads both files in this tab. The files stay in your browser.</p>
-            <p class="field-help"><a href="examples/policies.json" download>Example catalog</a> · <a href="examples/stale-recall.json" download>Example recall</a> · <a href="examples/knowledge-search.json" download>Example Knowledge Bank search</a></p>
-            <p class="field-help">PDF page example · <a href="examples/pdf-policies.json" download>Catalog</a> · <a href="examples/knowledge-search-pdf.json" download>Search results</a></p>
-            <form id="local-audit-form" class="local-audit-form">
-                <label>Policy catalog <input name="catalog" type="file" accept=".json,application/json" required></label>
-                <label>Saved Hindsight response <input name="recall" type="file" accept=".json,application/json" required></label>
-                <label>Effective date <input name="effective" type="date" min="0001-01-01" max="9999-12-31" required></label>
-                <label>Publication cutoff (optional) <input name="published" type="date" min="0001-01-01" max="9999-12-31"></label>
-                <label>Response type
-                    <select name="source">
-                        <option value="recall">Memory recall</option>
-                        <option value="knowledge">Knowledge Bank search</option>
-                    </select>
-                </label>
-                <button class="download-decision" type="submit">Run audit</button>
-            </form>
+            <div class="local-audit-actions">
+                <button id="run-pdf-example" class="download-decision" type="button">Run the PDF example</button>
+                <a href="#local-audit-form">Use your own files</a>
+            </div>
             <p id="local-audit-status" class="runtime" role="status"></p>
             <div id="local-audit-report" class="local-audit-report" hidden>
                 <div id="local-audit-conflicts"></div>
@@ -119,6 +108,20 @@
                 </div>
                 <button id="local-audit-download" class="download-decision" type="button">Download decision JSON</button>
             </div>
+            <form id="local-audit-form" class="local-audit-form">
+                <label>Policy catalog <input name="catalog" type="file" accept=".json,application/json" required></label>
+                <label>Saved Hindsight response <input name="recall" type="file" accept=".json,application/json" required></label>
+                <label>Effective date <input name="effective" type="date" min="0001-01-01" max="9999-12-31" required></label>
+                <label>Publication cutoff (optional) <input name="published" type="date" min="0001-01-01" max="9999-12-31"></label>
+                <label>Response type
+                    <select name="source">
+                        <option value="recall">Memory recall</option>
+                        <option value="knowledge">Knowledge Bank search</option>
+                    </select>
+                </label>
+                <button class="download-decision" type="submit">Run audit</button>
+            </form>
+            <p class="field-help"><a href="examples/policies.json" download>Example catalog</a> · <a href="examples/stale-recall.json" download>Example recall</a> · <a href="examples/knowledge-search.json" download>Example Knowledge Bank search</a></p>
         </section>
 
         <section id="evaluation" class="context evaluation" aria-labelledby="evaluation-title">

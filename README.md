@@ -107,6 +107,8 @@ php bin/memory-audit replay --record=decision.json
 
 ### Cite a PDF page
 
+Open the [PDF example](https://skybleak333.github.io/memory-policy-audit/?example=pdf#local-audit) to see the approved excerpt and open the original to page 2. Download the decision from the result to replay it with the CLI.
+
 When a passage from the current PDF revision contains the approved excerpt, the audit adds `source_page` and a `#page=` fragment to the citation in the catalog. A later hit can supply the page for the same document when an earlier hit only found another section. A citation with its own fragment takes precedence. When recall finds only an older PDF, the audit uses the current revision's catalog citation.
 
 ```sh
@@ -114,7 +116,7 @@ php bin/memory-audit audit --catalog=examples/pdf-policies.json \
   --knowledge-search=examples/knowledge-search-pdf.json --as-of=2026-11-23 --json
 ```
 
-The example finds the approved returns rule on [page 2 of the manual](https://skybleak333.github.io/memory-policy-audit/examples/atlas-manual.pdf#page=2). Run it in the browser with the same catalog and saved search under **Audit your own JSON**. [PDF catalog](examples/pdf-policies.json) · [Saved PDF search](examples/knowledge-search-pdf.json) · [PHP file upload](https://github.com/skybleak333/hindsight-php#upload-a-pdf-and-cite-a-page)
+Use the same catalog and search files to reproduce the example with your own tool. [PDF catalog](examples/pdf-policies.json) · [Saved PDF search](examples/knowledge-search-pdf.json) · [PHP file upload](https://github.com/skybleak333/hindsight-php#upload-a-pdf-and-cite-a-page)
 
 ## Replay a past decision
 

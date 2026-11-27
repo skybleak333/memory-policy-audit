@@ -123,11 +123,15 @@ async function readFile(file, label) {
     }
 }
 
+export function normalizeAuditInputs(catalog, savedResponse, source) {
+    const recall = source === 'knowledge' ? readKnowledgeSearch(savedResponse) : readRecall(savedResponse);
+    return { catalog: readCatalog(catalog), recall };
+}
+
 export async function readLocalInputs(catalogFile, recallFile, source = 'recall') {
     const [catalog, savedResponse] = await Promise.all([
         readFile(catalogFile, 'Policy catalog'),
         readFile(recallFile, 'Saved Hindsight response'),
     ]);
-    const recall = source === 'knowledge' ? readKnowledgeSearch(savedResponse) : readRecall(savedResponse);
-    return { catalog: readCatalog(catalog), recall };
+    return normalizeAuditInputs(catalog, savedResponse, source);
 }

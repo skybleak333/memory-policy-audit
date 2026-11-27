@@ -15,7 +15,7 @@ const question = 'What was the refund window on 2026-11-05 using policies publis
 const historicalDates = { as_of: '2026-11-05', known_on: '2026-11-05' };
 const mediaTypes = {
     '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json',
-    '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
+    '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.pdf': 'application/pdf',
 };
 const send = (res, value) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
 
@@ -24,7 +24,8 @@ async function serve(route) {
         try {
             const path = new URL(req.url, 'http://localhost').pathname;
             if (route?.(path, res)) return;
-            let file = resolve(dist, '.' + decodeURIComponent(path));
+            const relative = path.startsWith('/memory-policy-audit/') ? path.slice('/memory-policy-audit'.length) : path;
+            let file = resolve(dist, '.' + decodeURIComponent(relative));
             if (file !== dist && !file.startsWith(dist + sep)) throw new Error('Outside build output.');
             if ((await stat(file)).isDirectory()) file = resolve(file, 'index.html');
             const body = await readFile(file);
@@ -339,13 +340,48 @@ try {
     await form.getByLabel('Policy catalog').setInputFiles(resolve(dist, 'examples/pdf-policies.json'));
     await form.getByLabel('Saved Hindsight response').setInputFiles(resolve(dist, 'examples/knowledge-search-pdf.json'));
     await form.getByRole('button', { name: 'Run audit' }).click();
-    const sourceLink = localContext.getByRole('link', { name: /atlas-manual\.pdf#page=2/ });
+    const sourceLink = localContext.getByRole('link', { name: 'Open source PDF at page 2' });
     assert.equal(await sourceLink.getAttribute('href'), 'https://skybleak333.github.io/memory-policy-audit/examples/atlas-manual.pdf#page=2');
     assert.equal(await localContext.getByRole('link').count(), 1);
     assert.match(await passages.nth(1).innerText(), /approved wording appears on page 2/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     assert.deepEqual(requests, []);
     console.log('The browser links to the PDF page that contains the approved excerpt, without uploading the inputs.');
+
+    await localAudit.getByRole('button', { name: 'Run the PDF example' }).click();
+    await localAudit.getByText('PDF example · Effective 2026-11-23 · Relate checked 3 knowledge passages.', { exact: true }).waitFor();
+    assert.equal(await form.getByLabel('Policy catalog').evaluate(input => input.files[0].name), 'pdf-policies.json');
+    assert.equal(await form.getByLabel('Saved Hindsight response').evaluate(input => input.files[0].name), 'knowledge-search-pdf.json');
+
+    const directDemo = policy.origin + '/memory-policy-audit/?example=pdf#local-audit';
+    await page.goto(directDemo);
+    await localAudit.getByText(/^PDF example · Effective 2026-11-23/).waitFor();
+    const publishedPdf = policy.origin + '/memory-policy-audit/examples/atlas-manual.pdf#page=2';
+    assert.equal(await sourceLink.getAttribute('href'), publishedPdf);
+    assert.equal(await sourceLink.getAttribute('target'), '_blank');
+    const linkBox = await sourceLink.boundingBox();
+    assert.ok(linkBox && linkBox.y >= 0 && linkBox.y + linkBox.height <= 844, 'The PDF citation is visible on arrival in the mobile viewport.');
+    const pdf = await page.request.get(publishedPdf);
+    assert.equal(pdf.status(), 200);
+    assert.equal(pdf.headers()['content-type'], 'application/pdf');
+    assert.deepEqual(await pdf.body(), await readFile(resolve(dist, 'examples/atlas-manual.pdf')));
+    const [pdfExport] = await Promise.all([
+        page.waitForEvent('download'),
+        localAudit.getByRole('button', { name: 'Download decision JSON' }).click(),
+    ]);
+    const pdfDecision = JSON.parse(await readFile(await pdfExport.path(), 'utf8'));
+    assert.equal(pdfDecision.format, 'memory-policy-audit/v3');
+    assert.equal(pdfDecision.report.context[0].citation, publishedPdf);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+    const asset = policy.origin + '/memory-policy-audit/examples/pdf-policies.json';
+    await page.route(asset, route => route.fulfill({ status: 404 }));
+    await page.reload();
+    await localAudit.getByText('Could not load examples/pdf-policies.json', { exact: true }).waitFor();
+    await page.unroute(asset);
+    await localAudit.getByRole('button', { name: 'Run the PDF example' }).click();
+    assert.equal(await sourceLink.getAttribute('href'), publishedPdf);
+    console.log('The direct PDF example opens under a GitHub Pages subpath and links to the bundled PDF.');
 } finally {
     await browser?.close();
     for (const instance of [policy, caller]) instance?.server.close();
