@@ -20,7 +20,10 @@
         <section class="intro">
             <h1>Which policy was in effect?</h1>
             <p>A customer asks how long they have to request a refund. Choose when the policy needed to apply and which publications the agent could use.</p>
-            <p><a href="#evaluation">Run the example evaluation</a></p>
+            <nav class="intro-links" aria-label="Audit tools">
+                <a href="#local-audit">Audit your own JSON</a>
+                <a href="#evaluation">Run the example evaluation</a>
+            </nav>
         </section>
 
         <fieldset class="date-picker">
@@ -82,6 +85,33 @@
                 <ol id="decisions" class="decisions"></ol>
             </section>
         </div>
+
+        <section id="local-audit" class="context evaluation" aria-labelledby="local-audit-title">
+            <h2 id="local-audit-title">Audit your own JSON</h2>
+            <p class="fact">Relate reads both files in this tab. The files stay in your browser.</p>
+            <p class="field-help"><a href="examples/policies.json" download>Example catalog</a> · <a href="examples/stale-recall.json" download>Example recall response</a></p>
+            <form id="local-audit-form" class="local-audit-form">
+                <label>Policy catalog <input name="catalog" type="file" accept=".json,application/json" required></label>
+                <label>Saved Hindsight recall <input name="recall" type="file" accept=".json,application/json" required></label>
+                <label>Effective date <input name="effective" type="date" min="0001-01-01" max="9999-12-31" required></label>
+                <label>Publication cutoff (optional) <input name="published" type="date" min="0001-01-01" max="9999-12-31"></label>
+                <button class="download-decision" type="submit">Run audit</button>
+            </form>
+            <p id="local-audit-status" class="runtime" role="status"></p>
+            <div id="local-audit-report" class="local-audit-report" hidden>
+                <div class="report">
+                    <section aria-labelledby="local-context-title">
+                        <h3 id="local-context-title">Context for the agent</h3>
+                        <ol id="local-audit-context" class="decisions"></ol>
+                    </section>
+                    <section aria-labelledby="local-recall-title">
+                        <h3 id="local-recall-title">Recalled facts</h3>
+                        <ol id="local-audit-decisions" class="decisions"></ol>
+                    </section>
+                </div>
+                <button id="local-audit-download" class="download-decision" type="button">Download decision JSON</button>
+            </div>
+        </section>
 
         <section id="evaluation" class="context evaluation" aria-labelledby="evaluation-title">
             <h2 id="evaluation-title">Evaluate policy decisions</h2>

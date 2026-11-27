@@ -26,6 +26,7 @@ button, input { font: inherit; }
 .intro { padding-block: clamp(2.25rem, 5vw, 4.5rem) 1.75rem; }
 h1 { max-width: 56rem; margin: 0; font-size: clamp(2.6rem, 6vw, 5rem); line-height: 1.02; letter-spacing: -0.045em; font-weight: 750; text-wrap: balance; }
 .intro p { max-width: 43rem; margin: 1.15rem 0 0; color: var(--muted); font-size: clamp(1rem, 2.1vw, 1.22rem); line-height: 1.55; }
+.intro-links { display: flex; flex-wrap: wrap; gap: 0.55rem 1.25rem; margin-top: 1rem; color: var(--accent); }
 
 .date-picker { border: 0; margin: 0; padding: 0; min-width: 0; }
 .date-picker legend { margin-bottom: 0.6rem; padding: 0; font-size: 0.9rem; font-weight: 680; }
@@ -97,6 +98,13 @@ h1 { max-width: 56rem; margin: 0; font-size: clamp(2.6rem, 6vw, 5rem); line-heig
 .evaluation .decision details { margin-top: 0.5rem; }
 .evaluation .decision pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.local-audit-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; margin-top: 1rem; }
+.local-audit-form label { display: grid; gap: 0.4rem; color: var(--muted); font-size: 0.9rem; }
+.local-audit-form input { width: 100%; min-width: 0; min-height: 2.75rem; padding: 0.4rem 0.55rem; border: 1px solid var(--line); border-radius: 0.45rem; color: #eef1ed; background: #141917; }
+.local-audit-form input::file-selector-button { padding: 0.3rem 0.55rem; margin-right: 0.55rem; border: 1px solid var(--line); border-radius: 0.3rem; background: var(--surface); color: var(--accent); cursor: pointer; }
+.local-audit-form button { justify-self: start; margin: 0; }
+.local-audit-report { margin-top: 1rem; overflow-wrap: anywhere; }
+
 .query-panel { margin-top: 1.05rem; border: 1px solid var(--line); border-radius: 0.6rem; padding: 0.85rem 1rem; color: var(--muted); }
 .query-panel summary { cursor: pointer; color: #e4ede5; font-weight: 650; }
 .query-panel pre { max-width: 100%; overflow-x: auto; margin-bottom: 0.15rem; font-size: 0.85rem; }
@@ -104,7 +112,7 @@ h1 { max-width: 56rem; margin: 0; font-size: clamp(2.6rem, 6vw, 5rem); line-heig
 
 @media (max-width: 44rem) {
     .shell { width: calc(100% - 2rem); }
-    .report, .comparison-sides { grid-template-columns: 1fr; }
+    .report, .comparison-sides, .local-audit-form { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 29rem) {

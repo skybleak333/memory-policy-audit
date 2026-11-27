@@ -1,0 +1,105 @@
+export function isDate(value) {
+    return typeof value === 'string'
+        && /^\d{4}-\d{2}-\d{2}$/.test(value)
+        && !value.startsWith('0000-')
+        && Number.isFinite(Date.parse(value))
+        && new Date(value).toISOString().slice(0, 10) === value;
+}
+
+function requiredString(value, field) {
+    if (typeof value !== 'string' || value.trim() === '') {
+        throw new Error(field + ' must be a non-empty string.');
+    }
+    return value;
+}
+
+function isCitation(value) {
+    if (typeof value !== 'string' || !/^https?:\/\/[^/\\]/.test(value) || /[^!-~]/.test(value) || !URL.canParse(value)) {
+        return false;
+    }
+    const { hostname } = new URL(value);
+    return hostname.startsWith('[') || hostname.replace(/\.$/, '').split('.').every(
+        label => /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label),
+    );
+}
+
+function readCatalog(data) {
+    if (!Array.isArray(data?.revisions)) {
+        throw new Error('The policy catalog must contain a revisions list.');
+    }
+    const revisions = new Map();
+    for (const [index, input] of data.revisions.entries()) {
+        const label = 'Catalog revision ' + (index + 1);
+        const id = requiredString(input?.id, label + ' ID');
+        if (revisions.has(id)) throw new Error('Duplicate catalog revision ID: ' + id + '.');
+
+        const effective = input.effective_on;
+        const published = input.published_on ?? effective;
+        if (!isDate(effective) || !isDate(published)) {
+            throw new Error('Revision ' + id + ' needs valid effective and publication dates in YYYY-MM-DD.');
+        }
+        const citation = input.citation;
+        if (!isCitation(citation)) {
+            throw new Error('Revision ' + id + ' needs an HTTP(S) citation.');
+        }
+
+        const supersedes = input.supersedes ?? [];
+        if (!Array.isArray(supersedes) || supersedes.some(value => typeof value !== 'string' || value.trim() === '')) {
+            throw new Error('Revision ' + id + ' needs a list of predecessor IDs in supersedes.');
+        }
+        revisions.set(id, {
+            id,
+            policy: requiredString(input.policy, label + ' policy'),
+            effective_on: effective,
+            published_on: published,
+            citation,
+            supersedes: [...new Set(supersedes)],
+            excerpt: input.excerpt == null ? null : requiredString(input.excerpt, label + ' excerpt'),
+        });
+    }
+    for (const revision of revisions.values()) {
+        for (const predecessorId of revision.supersedes) {
+            const predecessor = revisions.get(predecessorId);
+            if (!predecessor || predecessor.policy !== revision.policy
+                || predecessor.effective_on > revision.effective_on
+                || (predecessor.effective_on === revision.effective_on && predecessor.published_on >= revision.published_on)) {
+                throw new Error('Revision ' + revision.id + ' must supersede an earlier revision of the same policy.');
+            }
+        }
+    }
+    return { revisions: [...revisions.values()] };
+}
+
+function readRecall(data) {
+    if (!Array.isArray(data?.results)) {
+        throw new Error('The saved recall must contain a results list.');
+    }
+    return { results: data.results.map((input, index) => {
+        const label = 'Recall result ' + (index + 1);
+        const documentId = input?.document_id ?? null;
+        if (documentId !== null && typeof documentId !== 'string') {
+            throw new Error(label + ' needs a string or null document_id.');
+        }
+        return {
+            id: requiredString(input?.id, label + ' ID'),
+            text: requiredString(input?.text, label + ' text'),
+            document_id: documentId,
+        };
+    }) };
+}
+
+async function readFile(file, label) {
+    try {
+        return JSON.parse(await file.text());
+    } catch {
+        throw new Error(label + ' must be a readable JSON file.');
+    }
+}
+
+export async function readLocalInputs(catalogFile, recallFile) {
+    const [catalog, recall] = await Promise.all([
+        readFile(catalogFile, 'Policy catalog'),
+        readFile(recallFile, 'Saved recall'),
+    ]);
+    return { catalog: readCatalog(catalog), recall: readRecall(recall) };
+}

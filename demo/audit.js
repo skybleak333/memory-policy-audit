@@ -6,6 +6,18 @@ function isPublished(revision, knownOn) {
     return knownOn === null || publicationDate(revision) <= knownOn;
 }
 
+// PHP sorts IDs by UTF-8 bytes. Code point order gives the same ordering in JavaScript.
+function compareIds(left, right) {
+    const length = Math.min(left.length, right.length);
+    for (let index = 0; index < length;) {
+        const point = left.codePointAt(index);
+        const other = right.codePointAt(index);
+        if (point !== other) return point - other;
+        index += point > 0xFFFF ? 2 : 1;
+    }
+    return left.length - right.length;
+}
+
 export function seed(db, queries, revisions, knownOn = null) {
     const params = { revisions: revisions.map(revision => ({
         id: revision.id,
@@ -20,7 +32,7 @@ export function seed(db, queries, revisions, knownOn = null) {
 export function audit(db, statement, revisions, recall, date, knownOn = null) {
     const catalog = new Map(revisions.map(revision => [revision.id, revision]));
     const rows = execute(db, statement, { date });
-    const successors = new Map(rows.map(row => [row.id, [...row.successors].sort()]));
+    const successors = new Map(rows.map(row => [row.id, [...row.successors].sort(compareIds)]));
     const tips = new Map();
 
     for (const revision of revisions) {
@@ -62,7 +74,7 @@ export function audit(db, statement, revisions, recall, date, knownOn = null) {
                 }
             } else if (policyTips.length > 1) {
                 decision.status = 'conflicting';
-                decision.current_revisions = [...policyTips].sort();
+                decision.current_revisions = [...policyTips].sort(compareIds);
             } else {
                 decision.status = 'current';
                 if (revision.excerpt == null || !currentDocuments.has(revision.id)) {

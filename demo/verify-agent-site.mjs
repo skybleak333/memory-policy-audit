@@ -233,6 +233,63 @@ try {
     assert.match(await correction.innerText(), /14-day refund window[\s\S]*annual\/v3/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     console.log('The browser evaluates all seven cases and shows the approved citations.');
+
+    await page.goto(policy.origin + '/#local-audit');
+    await page.waitForFunction(() => document.querySelector('#status').textContent === 'Relate checked 4 recalled facts.');
+    const form = page.locator('#local-audit-form');
+    const localAudit = page.locator('#local-audit');
+    const requests = [];
+    page.context().on('request', request => requests.push(request.url()));
+    const file = (name, value) => ({
+        name,
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(value)),
+    });
+    const catalog = JSON.parse(await readFile(resolve(dist, 'examples/policies.json'), 'utf8'));
+    catalog.revisions.push({
+        id: 'service-credit-v1',
+        policy: 'service-credits',
+        effective_on: '2026-01-01',
+        citation: 'https://policies.example/service-credits/v1',
+    });
+    await form.getByLabel('Policy catalog').setInputFiles(file('workspace-catalog.json', catalog));
+    await form.getByLabel('Saved Hindsight recall').setInputFiles(file('saved-recall.json', { results: [
+        { id: 'memory-1', document_id: 'annual-refunds-v1', text: 'Private note from a superseded source.' },
+        { id: 'memory-1', document_id: 'service-credit-v1', text: 'Service credits appear on the next invoice.' },
+    ] }));
+    await form.getByLabel('Effective date').fill('2026-11-05');
+    await form.getByLabel('Publication cutoff').fill('2026-11-10');
+    await form.getByRole('button', { name: 'Run audit' }).click();
+    await localAudit.getByText('Relate checked 2 recalled facts.', { exact: true }).waitFor();
+    const localContext = localAudit.locator('#local-audit-context');
+    assert.match(await localContext.innerText(), /14-day refund window[\s\S]*\/v3[\s\S]*Service credits appear[\s\S]*\/service-credits\/v1/);
+    assert.match(await localAudit.locator('#local-audit-decisions').innerText(), /Private note[\s\S]*Service credits appear/);
+    const [localDownload] = await Promise.all([
+        page.waitForEvent('download'),
+        localAudit.getByRole('button', { name: 'Download decision JSON' }).click(),
+    ]);
+    const localDecision = JSON.parse(await readFile(await localDownload.path(), 'utf8'));
+    assert.equal(localDecision.format, 'memory-policy-audit/v1');
+    assert.equal(localDecision.report.as_of, '2026-11-05');
+    assert.equal(localDecision.report.known_on, '2026-11-10');
+    assert.deepEqual(localDecision.report.context.map(entry => entry.document_id), ['annual-refunds-v3', 'service-credit-v1']);
+    assert.deepEqual(localDecision.recall.results.map(result => result.text), [null, 'Service credits appear on the next invoice.']);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+    await form.getByLabel('Policy catalog').setInputFiles(file('invalid.json', { revisions: [
+        { ...catalog.revisions[0], supersedes: ['missing-revision'] },
+    ] }));
+    await localAudit.getByRole('button', { name: 'Download decision JSON' }).waitFor({ state: 'hidden' });
+    await form.getByRole('button', { name: 'Run audit' }).click();
+    await localAudit.getByText(/must supersede an earlier revision/).waitFor();
+    assert.equal(await localAudit.locator('#local-audit-report').isVisible(), false);
+
+    await form.getByLabel('Policy catalog').setInputFiles(file('workspace-catalog.json', catalog));
+    await form.getByLabel('Saved Hindsight recall').setInputFiles(file('empty-recall.json', { results: [] }));
+    await form.getByRole('button', { name: 'Run audit' }).click();
+    await localAudit.getByText('No policy sent to the agent.', { exact: true }).waitFor();
+    assert.deepEqual(requests, []);
+    console.log('The browser audits local files without network requests, exports the decision, and handles invalid and empty inputs.');
 } finally {
     await browser?.close();
     for (const instance of [policy, caller]) instance?.server.close();

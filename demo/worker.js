@@ -1,6 +1,7 @@
 import init, { RelateDb } from './relate/relate.js';
-import { audit, seed } from './audit.js';
+import { audit, captureDecision, seed } from './audit.js';
 import { evaluateDataset } from './evaluation.js';
+import { isDate, readLocalInputs } from './inputs.js';
 
 async function read(file) {
     const response = await fetch(new URL(file, import.meta.url));
@@ -28,7 +29,7 @@ function runAudit(queries, catalog, recall, date, knownOn) {
     }
 }
 
-self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnly, request } }) => {
+self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnly, catalogFile, recallFile, request } }) => {
     try {
         const { catalog, fullRecall, staleRecall, queries } = await ready;
         if (request.side === 'evaluation') {
@@ -44,6 +45,13 @@ self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnl
         if (!isDate(date) || (knownOn !== null && !isDate(knownOn))) {
             throw new Error('Use a valid date in YYYY-MM-DD format.');
         }
+        if (request.side === 'local') {
+            const inputs = await readLocalInputs(catalogFile, recallFile);
+            const report = runAudit(queries, inputs.catalog, inputs.recall, date, knownOn);
+            const record = captureDecision(inputs.catalog.revisions, inputs.recall, report);
+            self.postMessage({ request, record, recall: inputs.recall });
+            return;
+        }
         const recall = staleOnly ? staleRecall : fullRecall;
         const report = runAudit(queries, catalog, recall, date, knownOn);
         self.postMessage({ request, report, catalog, recall, query: queries.nodes.trim() + '\n\n' + queries.successors });
@@ -51,11 +59,3 @@ self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnl
         self.postMessage({ request, error: error.message });
     }
 });
-
-function isDate(value) {
-    return typeof value === 'string'
-        && /^\d{4}-\d{2}-\d{2}$/.test(value)
-        && !value.startsWith('0000-')
-        && Number.isFinite(Date.parse(value))
-        && new Date(value).toISOString().slice(0, 10) === value;
-}

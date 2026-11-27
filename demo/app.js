@@ -11,11 +11,17 @@ const downloadButton = document.querySelector('#download-decision');
 const evalButton = document.querySelector('#run-evaluation');
 const evalStatus = document.querySelector('#evaluation-status');
 const evalResults = document.querySelector('#evaluation-results');
+const localForm = document.querySelector('#local-audit-form');
+const localSubmit = localForm.querySelector('button[type="submit"]');
+const localStatus = document.querySelector('#local-audit-status');
+const localReport = document.querySelector('#local-audit-report');
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 let request = 0;
+let localRequest = 0;
 let decisionRecord;
 let comparisonRecord;
 let comparisonError;
+let localRecord;
 
 const labels = {
     current: 'Current',
@@ -60,9 +66,9 @@ function reason(decision) {
             }
             return 'Replaced by ' + decision.superseded_by.join(', ') + '.';
         case 'not_yet_effective':
-            return 'Takes effect ' + formatDate.format(new Date(decision.effective_on)) + '.';
+            return 'Takes effect ' + decision.effective_on + '.';
         case 'not_yet_published':
-            return 'Published ' + formatDate.format(new Date(decision.published_on)) + ', after the selected cutoff.';
+            return 'Published ' + decision.published_on + ', after the selected cutoff.';
         case 'conflicting':
             return 'Current sources disagree: ' + decision.current_revisions.join(', ') + '.';
         default:
@@ -91,24 +97,57 @@ function display(data, catalog, recall, query) {
         return item;
     }));
 
-    const facts = new Map(recall.results.map(result => [result.id, result.text]));
-    document.querySelector('#decisions').replaceChildren(...data.decisions.map(decision => {
+    displayDecisions(document.querySelector('#decisions'), data.decisions, recall.results);
+    document.querySelector('#cypher').textContent = query.trim();
+    document.querySelector('#query-panel').hidden = false;
+    report.hidden = false;
+    report.setAttribute('aria-busy', 'false');
+    status.textContent = auditStatus(data.decisions.length);
+}
+
+function auditStatus(count) {
+    return 'Relate checked ' + count + (count === 1 ? ' recalled fact.' : ' recalled facts.');
+}
+
+function displayDecisions(list, decisions, facts) {
+    list.replaceChildren();
+    for (const [index, decision] of decisions.entries()) {
         const item = element('li', '', 'decision');
         const heading = document.createElement('header');
         heading.append(
             element('span', labels[decision.status], 'label ' + decision.status),
             element('span', decision.document_id ?? decision.memory_id, 'document'),
         );
-        item.append(heading, element('p', facts.get(decision.memory_id), 'fact'), element('p', reason(decision), 'reason'));
-        return item;
-    }));
+        item.append(heading, element('p', facts[index].text, 'fact'), element('p', reason(decision), 'reason'));
+        list.append(item);
+    }
+    if (decisions.length === 0) list.append(element('li', 'The recall response is empty.', 'fact'));
+}
 
-    document.querySelector('#cypher').textContent = query.trim();
-    document.querySelector('#query-panel').hidden = false;
-    report.hidden = false;
-    report.setAttribute('aria-busy', 'false');
-    const count = data.decisions.length;
-    status.textContent = 'Relate checked ' + count + (count === 1 ? ' recalled fact.' : ' recalled facts.');
+function displayLocalAudit({ record, recall, error }) {
+    localSubmit.disabled = false;
+    localRecord = record;
+    localReport.hidden = Boolean(error);
+    localStatus.classList.toggle('error', Boolean(error));
+    if (error) {
+        localStatus.textContent = error;
+        return;
+    }
+
+    const { context, decisions } = record.report;
+    const list = document.querySelector('#local-audit-context');
+    list.replaceChildren();
+    for (const entry of context) {
+        const item = element('li', '', 'decision');
+        item.append(element('p', entry.text, 'fact'), element('p', entry.citation, 'citation'));
+        if (entry.recovered_from) {
+            item.append(element('p', 'Recovered from ' + entry.recovered_from + '.', 'reason'));
+        }
+        list.append(item);
+    }
+    if (context.length === 0) list.append(element('li', 'No policy sent to the agent.', 'fact'));
+    displayDecisions(document.querySelector('#local-audit-decisions'), decisions, recall.results);
+    localStatus.textContent = auditStatus(decisions.length);
 }
 
 function fail(message) {
@@ -200,6 +239,10 @@ worker.addEventListener('message', ({ data }) => {
         displayEvaluation(data.evaluation, data.error);
         return;
     }
+    if (data.request.side === 'local') {
+        if (data.request.id === localRequest) displayLocalAudit(data);
+        return;
+    }
     if (data.request.id !== request) return;
     if (data.request.side === 'comparison') {
         comparisonError = data.error;
@@ -232,6 +275,33 @@ downloadButton.addEventListener('click', () => downloadRecord(decisionRecord));
 document.querySelector('#download-comparison').addEventListener('click', () => downloadRecord(comparisonRecord));
 document.querySelector('#download-selected').addEventListener('click', () => downloadRecord(decisionRecord));
 
+localForm.elements.effective.value = new Date().toISOString().slice(0, 10);
+localForm.addEventListener('change', () => {
+    localRequest++;
+    localRecord = undefined;
+    localReport.hidden = true;
+    localStatus.classList.remove('error');
+    localStatus.textContent = '';
+    localSubmit.disabled = false;
+});
+localForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const inputs = new FormData(localForm);
+    localSubmit.disabled = true;
+    localRecord = undefined;
+    localReport.hidden = true;
+    localStatus.classList.remove('error');
+    localStatus.textContent = 'Checking the version graph…';
+    worker.postMessage({
+        request: { id: ++localRequest, side: 'local' },
+        date: inputs.get('effective'),
+        knownOn: inputs.get('published') || null,
+        catalogFile: inputs.get('catalog'),
+        recallFile: inputs.get('recall'),
+    });
+});
+document.querySelector('#local-audit-download').addEventListener('click', () => downloadRecord(localRecord));
+
 evalButton.addEventListener('click', () => {
     evalButton.disabled = true;
     evalStatus.classList.remove('error');
@@ -244,7 +314,9 @@ worker.addEventListener('error', () => {
     const error = 'The Relate worker could not load.';
     fail(error);
     displayEvaluation(null, error);
+    displayLocalAudit({ error });
     evalButton.disabled = true;
+    for (const field of localForm.elements) field.disabled = true;
 });
 for (const date of dates) date.addEventListener('change', show);
 knownOn.addEventListener('change', show);

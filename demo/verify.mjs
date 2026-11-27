@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import init, { RelateDb } from '@relate/relate-wasm';
 import { audit, captureDecision, seed } from './audit.js';
 import { evaluateDataset } from './evaluation.js';
+import { readLocalInputs } from './inputs.js';
 
 const root = new URL('../', import.meta.url);
 const read = file => readFile(new URL(file, root), 'utf8');
@@ -69,12 +70,32 @@ try {
     assert.deepEqual(difference.newly_visible.map(revision => revision.id), ['annual-refunds-v3']);
     assert.equal(difference.context_changes[0].before[0].citation, 'https://policies.example/refunds/annual/v2');
     assert.equal(difference.context_changes[0].after[0].citation, 'https://policies.example/refunds/annual/v3');
+
+    const older = { id: 'old', policy: 'credits', effective_on: '2026-01-01', citation: 'https://policies.example/old' };
+    const revision = { ...older, effective_on: '2026-11-01', supersedes: ['old', 'old'] };
+    const custom = await readLocalInputs(new Blob([JSON.stringify({ revisions: [
+        older, { ...revision, id: 'credits-𐌀' }, { ...revision, id: 'credits-Ａ' },
+    ] })]), new Blob([JSON.stringify({ results: [
+        { id: 'memory-1', document_id: 'old', text: 'Original credit policy.' },
+        { id: 'memory-2', document_id: 'credits-Ａ', text: 'Updated credit policy.' },
+    ] })]));
+    const customDb = new RelateDb();
+    try {
+        seed(customDb, { nodes, edges }, custom.catalog.revisions);
+        const report = audit(customDb, successors, custom.catalog.revisions, custom.recall, '2026-11-27');
+        const file = join(replayDirectory, 'local-audit.json');
+        await writeFile(file, JSON.stringify(captureDecision(custom.catalog.revisions, custom.recall, report)));
+        assert.deepEqual(report.decisions[1].current_revisions, ['credits-Ａ', 'credits-𐌀']);
+        assert.deepEqual(cli('replay', '--record=' + file, '--json'), report);
+    } finally {
+        customDb.free();
+    }
 } finally {
     await rm(replayDirectory, { recursive: true, force: true });
 }
 
 console.log('Browser WASM and PHP CLI agree on ' + checked + ' date and recall combinations.');
-console.log('The PHP CLI replays and compares exported browser decisions.');
+console.log('The PHP CLI replays and compares exported browser decisions, including a custom catalog.');
 
 const dataset = JSON.parse(await read('examples/evaluation.json'));
 const evaluation = await evaluateDataset(

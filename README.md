@@ -46,6 +46,8 @@ The command runs every case and prints the expected and actual values for each m
 
 ## Audit your own recall
 
+In the browser, open [Audit your own JSON](https://skybleak333.github.io/memory-policy-audit/#local-audit). Select a policy catalog and a saved Hindsight recall response, then choose the effective date and, optionally, the publication cutoff. The files stay in the browser. The report shows every recall decision and the exact text and citations to give the agent. Download the decision JSON to replay it with the CLI.
+
 Publish your approved policy revisions as a catalog in the shape of [examples/policies.json](examples/policies.json). Use the same revision ID as `document_id` when retaining the document in Hindsight. Each revision has a policy identifier, its effective date in `YYYY-MM-DD` form, an HTTP(S) citation and an optional list of the earlier revisions it supersedes. Set `published_on` to the date the revision became available. Without this field, the audit uses its effective date as its publication date.
 
 ```sh
