@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b771d064da194a32b0e717a878253cfc",
+    "content-hash": "8c64f532ce340f9488dc53bc46a7f504",
     "packages": [
         {
             "name": "doctrine/deprecations",
@@ -56,11 +56,11 @@
         },
         {
             "name": "fedoseev/hindsight-php",
-            "version": "v0.16.0",
+            "version": "v0.18.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/skybleak333/hindsight-php.git",
-                "reference": "c7e7510ce1294cfd3dd235e8a61e608654820952"
+                "reference": "5d80f83c3182ca128edcec86c7bd24b7f3b5efe1"
             },
             "require": {
                 "guzzlehttp/guzzle": "^7.15 || ^8.0",
@@ -147,7 +147,7 @@
                 "symfony",
                 "symfony-ai"
             ],
-            "time": "2026-11-23T13:44:57+00:00"
+            "time": "2026-11-26T17:07:16+00:00"
         },
         {
             "name": "fedoseev/memory-policy-audit",

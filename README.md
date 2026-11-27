@@ -227,9 +227,16 @@ Add the server to a client that supports stdio. This example shows the JSON conf
 
 Call `lookup_refund_policy` with `{"as_of": "2026-11-23"}`. Relate finds the 14-day refund rule and returns its citation with `recovered_from: annual-refunds-v1`. Change the date to September 30 or December 1 to see when the window was 30 or 7 days. The demo uses the included recall fixture and needs no Hindsight server or model key.
 
-For live lookup, remove `--demo` and set `POLICY_CATALOG` to the absolute path of your approved catalog, `HINDSIGHT_URL` to your Hindsight endpoint, and `HINDSIGHT_BANK` to the policy bank. Set `HINDSIGHT_API_KEY` in the server environment if authentication is required. Every catalog revision needs an approved `excerpt`. Restart the server after updating the catalog.
+Use `--demo-knowledge` to run the same tool with the included Knowledge Bank search. Each text passage gets a decision. The saved search includes a future policy and an unverified source, and the tool returns only the applicable approved text in `context`.
 
-The live tool is `lookup_policy`. It takes a `question` and an optional `as_of` date, which defaults to today in UTC. Both tools accept an optional `known_on` publication cutoff and return approved text and canonical citations in `context` and explanations in `decisions`. Clients that use text results get the same report as JSON. The server reads the configured bank.
+For live lookup, start the server without a demo flag. Set `POLICY_CATALOG` to the absolute path of your approved catalog, and set `HINDSIGHT_URL` to your Hindsight endpoint. Choose exactly one bank setting.
+
+- `HINDSIGHT_BANK` searches recalled facts in a memory bank.
+- `HINDSIGHT_KNOWLEDGE_BANK` searches source documents in a Hindsight 1.3 Knowledge Bank.
+
+Set `HINDSIGHT_API_KEY` if the endpoint requires authentication. Every catalog revision needs an approved `excerpt` in either mode. Restart the MCP server after updating the catalog.
+
+The live tool is `lookup_policy`. It takes a `question` and an optional `as_of` date, which defaults to today in UTC. Both demo and live tools accept a `known_on` publication cutoff and return approved text and canonical citations in `context` and explanations in `decisions`. Clients that use text results get the same report as JSON.
 
 ## Call the example from another agent website
 

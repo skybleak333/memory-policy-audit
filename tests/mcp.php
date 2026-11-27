@@ -50,7 +50,7 @@ function report(Client $client, string $name, array $arguments): array
     return $structured;
 }
 
-function verifyRecovery(array $report): void
+function verifyRecovery(array $report, array $statuses = ['superseded']): void
 {
     same('2026-11-23', $report['as_of']);
     same([
@@ -61,13 +61,41 @@ function verifyRecovery(array $report): void
             'recovered_from' => 'annual-refunds-v1',
         ],
     ], $report['context']);
-    same(['superseded'], array_column($report['decisions'], 'status'));
+    same($statuses, array_column($report['decisions'], 'status'));
     same(['annual-refunds-v3'], array_column($report['decisions'], 'resolved_to'));
 }
 
-$env = [...getenv(), 'RELATE_BIN' => $argv[1] ?? 'relate'];
+function verifyBankSelection(array $env): void
+{
+    foreach ([['', ''], ['memory', 'knowledge']] as [$memoryBank, $knowledgeBank]) {
+        $process = proc_open([PHP_BINARY, __DIR__.'/../mcp/server.php'], [
+            0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
+        ], $pipes, env_vars: [
+            ...$env,
+            'POLICY_CATALOG' => __DIR__.'/../examples/policies.json',
+            'HINDSIGHT_URL' => 'http://127.0.0.1:1',
+            'HINDSIGHT_BANK' => $memoryBank,
+            'HINDSIGHT_KNOWLEDGE_BANK' => $knowledgeBank,
+        ]);
+        if ($process === false) {
+            throw new RuntimeException('Could not start the MCP server.');
+        }
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        same(1, proc_close($process));
+        same('', $stdout);
+        same(true, str_contains((string) $stderr, 'exactly one of HINDSIGHT_BANK or HINDSIGHT_KNOWLEDGE_BANK'));
+    }
+}
+
+$env = [...getenv(), 'RELATE_BIN' => $argv[1] ?? 'relate', 'HINDSIGHT_BANK' => '', 'HINDSIGHT_KNOWLEDGE_BANK' => ''];
+verifyBankSelection($env);
+$versions = [ProtocolVersion::V2025_11_25, ProtocolVersion::V2026_07_28];
 $name = 'lookup_refund_policy';
-foreach ([ProtocolVersion::V2025_11_25, ProtocolVersion::V2026_07_28] as $version) {
+foreach ($versions as $version) {
     $client = connect($version, ['--demo'], $env);
     try {
         verifyTool($client, $name);
@@ -88,24 +116,68 @@ foreach ([ProtocolVersion::V2025_11_25, ProtocolVersion::V2026_07_28] as $versio
     }
 
     echo "MCP demo passed on protocol {$version->value}.\n";
+
+    $client = connect($version, ['--demo-knowledge'], $env);
+    try {
+        verifyTool($client, $name);
+        $result = report($client, $name, []);
+        verifyRecovery($result, ['superseded', 'not_yet_effective', 'unverified']);
+        same('annual-refunds-v1#0', $result['decisions'][0]['memory_id']);
+        same(true, $client->callTool($name, ['as_of' => '2026-02-30'])->isError);
+    } finally {
+        $client->disconnect();
+    }
+
+    echo "MCP Knowledge Bank demo passed on protocol {$version->value}.\n";
 }
 
-if (($argv[2] ?? null) !== '--live') {
+$mode = $argv[2] ?? null;
+if (!in_array($mode, ['--live', '--live-knowledge'], true)) {
     exit(0);
 }
 
 $url = PolicyScenario::url();
 $hindsight = (new Hindsight($url))->withTimeout(60);
 $bank = 'memory-policy-audit-mcp-'.bin2hex(random_bytes(8));
+$liveEnv = [
+    ...$env,
+    'POLICY_CATALOG' => __DIR__.'/../examples/policies.json',
+    'HINDSIGHT_URL' => $url,
+    'HINDSIGHT_API_KEY' => '',
+];
+if ($mode === '--live-knowledge') {
+    $hindsight->createKnowledgeBank($bank);
+    try {
+        $hindsight->ingestKnowledgeTexts($bank, [[
+            'document_id' => 'annual-refunds-v1',
+            'text' => 'Annual plans have a 30-day refund window.',
+        ]]);
+
+        foreach ($versions as $version) {
+            $client = connect($version, [], [...$liveEnv, 'HINDSIGHT_KNOWLEDGE_BANK' => $bank]);
+            try {
+                verifyTool($client, 'lookup_policy');
+                $query = ['question' => 'What is the annual plan refund window?', 'as_of' => '2026-11-23'];
+                $result = report($client, 'lookup_policy', $query);
+                verifyRecovery($result);
+                same('annual-refunds-v1#0', $result['decisions'][0]['memory_id']);
+                $historical = report($client, 'lookup_policy', [...$query, 'known_on' => '2026-11-05']);
+                same(['annual-refunds-v2'], array_column($historical['context'], 'document_id'));
+            } finally {
+                $client->disconnect();
+            }
+        }
+    } finally {
+        $hindsight->deleteKnowledgeBank($bank);
+    }
+
+    echo "MCP lookup with live Hindsight Knowledge Bank and Relate passed.\n";
+    exit(0);
+}
+
 try {
     PolicyScenario::seed($hindsight, $bank, staleOnly: true);
-    $client = connect(ProtocolVersion::V2025_11_25, [], [
-        ...$env,
-        'POLICY_CATALOG' => __DIR__.'/../examples/policies.json',
-        'HINDSIGHT_URL' => $url,
-        'HINDSIGHT_API_KEY' => '',
-        'HINDSIGHT_BANK' => $bank,
-    ]);
+    $client = connect(ProtocolVersion::V2025_11_25, [], [...$liveEnv, 'HINDSIGHT_BANK' => $bank]);
     try {
         verifyTool($client, 'lookup_policy');
         verifyRecovery(report($client, 'lookup_policy', [
