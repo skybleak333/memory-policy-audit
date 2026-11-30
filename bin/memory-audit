@@ -24,7 +24,7 @@ const USAGE = <<<'TEXT'
     php bin/memory-audit audit --catalog=FILE --knowledge-search=FILE [--as-of=YYYY-MM-DD] [--known-on=YYYY-MM-DD] [--json | --record]
     php bin/memory-audit audit --catalog=FILE --bank=BANK --query=QUESTION [--as-of=YYYY-MM-DD] [--known-on=YYYY-MM-DD] [--json | --record]
     php bin/memory-audit audit --catalog=FILE --knowledge-bank=BANK --query=QUESTION [--as-of=YYYY-MM-DD] [--known-on=YYYY-MM-DD] [--json | --record]
-    php bin/memory-audit replay --record=FILE [--json]
+    php bin/memory-audit replay --record=FILE [--source-id=ID --source-file=FILE] [--json]
     php bin/memory-audit compare --before=FILE --after=FILE [--json]
     php bin/memory-audit eval --dataset=FILE [--json]
 
@@ -326,7 +326,7 @@ try {
     $allowed = match ($mode) {
         'demo' => ['as-of', 'known-on'],
         'audit' => ['as-of', 'known-on', 'catalog', 'recall', 'knowledge-search', 'bank', 'knowledge-bank', 'query'],
-        'replay' => ['record'],
+        'replay' => ['record', 'source-id', 'source-file'],
         'compare' => ['before', 'after'],
         'eval' => ['dataset'],
         default => throw new InvalidArgumentException("Unknown command: {$mode}"),
@@ -357,7 +357,14 @@ try {
         if (!isset($options['record'])) {
             throw new InvalidArgumentException('Provide a decision record with --record=FILE.');
         }
-        $report = DecisionRecord::replay(readJson($options['record']), $audit);
+        if (isset($options['source-id']) !== isset($options['source-file'])) {
+            throw new InvalidArgumentException('Provide both --source-id=ID and --source-file=FILE to verify a source.');
+        }
+        $record = readJson($options['record']);
+        $report = DecisionRecord::replay($record, $audit);
+        if (isset($options['source-file'])) {
+            DecisionRecord::verifySourceFile($record, $report, $options['source-id'], $options['source-file']);
+        }
     } else {
         if (isset($options['record'], $options['json'])) {
             throw new InvalidArgumentException('Choose either --record or --json.');
@@ -376,6 +383,9 @@ try {
         printComparison($report);
     } else {
         printReport($report);
+        if (isset($options['source-file'])) {
+            printf("\nSource file for %s matches the saved catalog digest.\n", printable($options['source-id']));
+        }
     }
 } catch (Throwable $error) {
     fwrite(STDERR, printable($error->getMessage()).PHP_EOL);

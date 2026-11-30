@@ -256,9 +256,27 @@ same([[
     'source_page' => 2,
 ]], $pdfReport['context']);
 $pdfRecord = DecisionRecord::capture($pdfCatalog, $pdfRecall, $pdfReport);
-same('memory-policy-audit/v3', $pdfRecord['format']);
+same('memory-policy-audit/v4', $pdfRecord['format']);
 same([null, $pdfCatalogData['revisions'][1]['excerpt'], null], array_column($pdfRecord['recall']['results'], 'text'));
 same($pdfReport, DecisionRecord::replay($pdfRecord, $audit));
+DecisionRecord::verifySourceFile($pdfRecord, $pdfReport, 'atlas-manual', __DIR__.'/../examples/atlas-manual.pdf');
+
+$pageRecord = $pdfRecord;
+$pageRecord['format'] = 'memory-policy-audit/v3';
+foreach ($pageRecord['catalog']['revisions'] as &$revision) {
+    unset($revision['source_sha256']);
+}
+unset($revision);
+same($pdfReport, DecisionRecord::replay($pageRecord, $audit));
+
+$invalidDigest = $pdfCatalogData;
+$invalidDigest['revisions'][1]['source_sha256'] .= "\n";
+try {
+    new Catalog($invalidDigest);
+    throw new RuntimeException('A malformed source digest was accepted.');
+} catch (InvalidArgumentException $error) {
+    same('Revision atlas-manual needs a lowercase SHA-256 digest in source_sha256.', $error->getMessage());
+}
 
 $nativePdf = $pdfCatalogData;
 $nativeCitation = 'https://hindsight.example.test/api/v1/default/knowledge-banks/manuals/documents/atlas-%6danual/file';

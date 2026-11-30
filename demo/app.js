@@ -22,16 +22,22 @@ const replaySubmit = replayForm.querySelector('button[type="submit"]');
 const replayExample = document.querySelector('#verify-pdf-example');
 const replayStatus = document.querySelector('#verify-decision-status');
 const replayReport = document.querySelector('#verified-decision-report');
+const sourceForm = document.querySelector('#verify-source-form');
+const sourceSubmit = sourceForm.querySelector('button');
+const sourceStatus = document.querySelector('#verify-source-status');
 const savedComparisonForm = document.querySelector('#saved-comparison-form');
 const savedComparisonSubmit = savedComparisonForm.querySelector('button[type="submit"]');
 const savedComparisonExample = document.querySelector('#compare-publication-example');
 const savedComparisonStatus = document.querySelector('#saved-comparison-status');
 const savedComparisonResults = document.querySelector('#saved-comparison-results');
 const pdfExampleDate = '2026-11-23';
+const pdfExampleFile = new URL('examples/atlas-manual.pdf', import.meta.url);
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 let request = 0;
 let localRequest = 0;
 let replayRequest = 0;
+let sourceRequest = 0;
+let replayedSources = [];
 let savedComparisonRequest = 0;
 let decisionRecord;
 let comparisonRecord;
@@ -197,7 +203,7 @@ function displayLocalAudit({ record, recall, source, example, error }) {
     const { context, decisions, conflicts = [] } = record.report;
     document.querySelector('#local-audit-conflicts').replaceChildren(...conflicts.map(conflictDetails));
     displayContext(document.querySelector('#local-audit-context'), context);
-    const previewCitation = new URL('examples/atlas-manual.pdf#page=2', import.meta.url).href;
+    const previewCitation = pdfExampleFile.href + '#page=2';
     localPdfSource.hidden = example !== 'pdf' || !context.some(entry => entry.citation === previewCitation);
     const knowledge = source === 'knowledge';
     displayDecisions(document.querySelector('#local-audit-decisions'), decisions, recall.results, knowledge);
@@ -209,7 +215,7 @@ function displayLocalAudit({ record, recall, source, example, error }) {
         : resultStatus;
 }
 
-function displayReplay({ report, error }) {
+function displayReplay({ report, sources, example, error }) {
     replaySubmit.disabled = false;
     replayExample.disabled = false;
     replayReport.hidden = Boolean(error);
@@ -222,6 +228,54 @@ function displayReplay({ report, error }) {
         + (report.known_on ? ' · Published by ' + report.known_on : '');
     displayContext(document.querySelector('#verified-decision-context'), report.context);
     document.querySelector('#verified-decision-conflicts').replaceChildren(...(report.conflicts ?? []).map(conflictDetails));
+    replayedSources = sources;
+    sourceForm.elements.document.replaceChildren(...sources.map(({ id }) => new Option(id, id)));
+    sourceForm.hidden = sources.length === 0;
+    if (sources.length === 0) sourceStatus.textContent = 'No source digests for the reproduced context.';
+
+    if (example === 'pdf') {
+        const original = sources.find(({ id }) => id === 'atlas-manual');
+        if (original) {
+            verifySource(original, async () => {
+                const result = await fetch(pdfExampleFile, { cache: 'no-store' });
+                if (!result.ok) throw new Error('Could not load the example PDF.');
+                return result.arrayBuffer();
+            });
+        }
+    }
+}
+
+async function verifySource(source, readBytes) {
+    const id = ++sourceRequest;
+    sourceSubmit.disabled = true;
+    sourceStatus.classList.remove('error');
+    sourceStatus.textContent = 'Checking the source file…';
+
+    let message;
+    let failed;
+    try {
+        if (!globalThis.crypto?.subtle) throw new Error('Use HTTPS or localhost to check source files.');
+        const bytes = await crypto.subtle.digest('SHA-256', await readBytes());
+        const actual = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+        failed = actual !== source.sha256;
+        message = failed ? 'Source file differs from the saved catalog digest.' : 'Source file matches the saved catalog digest.';
+    } catch (error) {
+        message = error.message;
+        failed = true;
+    }
+
+    if (id === sourceRequest) {
+        sourceStatus.textContent = message;
+        sourceStatus.classList.toggle('error', failed);
+        sourceSubmit.disabled = false;
+    }
+}
+
+function resetSourceCheck() {
+    sourceRequest++;
+    sourceStatus.classList.remove('error');
+    sourceStatus.textContent = '';
+    sourceSubmit.disabled = false;
 }
 
 function fail(message) {
@@ -468,6 +522,10 @@ pdfExampleButton.addEventListener('click', runPdfExample);
 document.querySelector('#local-audit-download').addEventListener('click', () => downloadRecord(localRecord));
 
 function resetReplay() {
+    resetSourceCheck();
+    sourceForm.reset();
+    sourceForm.hidden = true;
+    replayedSources = [];
     replayReport.hidden = true;
     replayStatus.classList.remove('error');
     replayStatus.textContent = '';
@@ -496,6 +554,13 @@ replayForm.addEventListener('submit', event => {
     runReplay({ decisionFile: new FormData(replayForm).get('decision') });
 });
 replayExample.addEventListener('click', runPdfReplay);
+sourceForm.addEventListener('change', resetSourceCheck);
+sourceForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const files = new FormData(sourceForm);
+    const source = replayedSources.find(({ id }) => id === files.get('document'));
+    if (source) verifySource(source, () => files.get('source').arrayBuffer());
+});
 
 function runSavedComparison(inputs) {
     savedComparisonSubmit.disabled = true;

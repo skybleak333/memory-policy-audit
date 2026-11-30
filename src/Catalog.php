@@ -8,7 +8,7 @@ use InvalidArgumentException;
 
 final class Catalog
 {
-    /** @var array<string, array{id: string, policy: string, effective_on: string, published_on: string, citation: string, supersedes: list<string>, excerpt: ?string}> */
+    /** @var array<string, array{id: string, policy: string, effective_on: string, published_on: string, citation: string, supersedes: list<string>, excerpt: ?string, source_sha256?: string}> */
     public readonly array $revisions;
 
     public function __construct(array $data)
@@ -53,6 +53,13 @@ final class Catalog
                 'supersedes' => array_values(array_unique($predecessors, SORT_STRING)),
                 'excerpt' => isset($record['excerpt']) ? self::requiredString($record, 'excerpt') : null,
             ];
+            if (array_key_exists('source_sha256', $record)) {
+                $hash = $record['source_sha256'];
+                if (!is_string($hash) || !preg_match('/\A[a-f0-9]{64}\z/', $hash)) {
+                    throw new InvalidArgumentException("Revision {$id} needs a lowercase SHA-256 digest in source_sha256.");
+                }
+                $revisions[$id]['source_sha256'] = $hash;
+            }
         }
 
         foreach ($revisions as $revision) {

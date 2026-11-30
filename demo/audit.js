@@ -3,6 +3,7 @@ import { readRecordedInputs } from './inputs.js';
 const originalFormat = 'memory-policy-audit/v1';
 const conflictFormat = 'memory-policy-audit/v2';
 const pageFormat = 'memory-policy-audit/v3';
+const sourceFormat = 'memory-policy-audit/v4';
 
 function publicationDate(revision) {
     return revision.published_on ?? revision.effective_on;
@@ -155,10 +156,11 @@ export function audit(db, statement, revisions, recall, date, knownOn = null) {
 
 export function captureDecision(revisions, recall, report) {
     const catalog = new Map(revisions.map(revision => [revision.id, revision]));
+    const auditFormat = report.context.some(entry => entry.source_page !== undefined)
+        ? pageFormat
+        : (report.conflicts ? conflictFormat : originalFormat);
     return {
-        format: report.context.some(entry => entry.source_page !== undefined)
-            ? pageFormat
-            : (report.conflicts ? conflictFormat : originalFormat),
+        format: revisions.some(revision => revision.source_sha256 !== undefined) ? sourceFormat : auditFormat,
         catalog: { revisions: revisions.map(revision => ({
             id: revision.id,
             policy: revision.policy,
@@ -167,6 +169,7 @@ export function captureDecision(revisions, recall, report) {
             citation: revision.citation,
             supersedes: [...new Set(revision.supersedes ?? [])],
             excerpt: revision.excerpt ?? null,
+            ...(revision.source_sha256 !== undefined ? { source_sha256: revision.source_sha256 } : {}),
         })) },
         recall: { results: report.decisions.map((decision, index) => {
             const excerpt = catalog.get(decision.document_id)?.excerpt;
@@ -183,7 +186,7 @@ export function captureDecision(revisions, recall, report) {
 }
 
 export function replayDecision(record, runAudit) {
-    if (![originalFormat, conflictFormat, pageFormat].includes(record?.format)) {
+    if (![originalFormat, conflictFormat, pageFormat, sourceFormat].includes(record?.format)) {
         throw new Error('Unsupported decision record format.');
     }
 
@@ -194,6 +197,14 @@ export function replayDecision(record, runAudit) {
         throw new Error('Decision record does not match the replayed audit.');
     }
     return report;
+}
+
+export function decisionSources(record, report) {
+    const hashes = new Map(record.catalog.revisions.map(revision => [revision.id, revision.source_sha256]));
+    return report.context.flatMap(({ document_id: id }) => {
+        const sha256 = hashes.get(id);
+        return sha256 === undefined ? [] : [{ id, sha256 }];
+    });
 }
 
 export function compareDecisions(beforeRecord, afterRecord, runAudit) {

@@ -401,7 +401,7 @@ try {
         localAudit.getByRole('button', { name: 'Download decision JSON' }).click(),
     ]);
     const pdfDecision = JSON.parse(await readFile(await pdfExport.path(), 'utf8'));
-    assert.equal(pdfDecision.format, 'memory-policy-audit/v3');
+    assert.equal(pdfDecision.format, 'memory-policy-audit/v4');
     assert.equal(pdfDecision.report.context[0].citation, publishedPdf);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 
@@ -417,13 +417,29 @@ try {
     await page.goto(policy.origin + '/memory-policy-audit/?verify=pdf#verify-decision');
     const replay = page.locator('#verify-decision');
     const replayReport = replay.locator('#verified-decision-report');
-    const replayStatus = replay.getByRole('status');
+    const replayStatus = replay.locator('#verify-decision-status');
     const replayInput = replay.getByLabel('Decision JSON');
     const replayButton = replay.getByRole('button', { name: 'Verify decision', exact: true });
     await replay.getByText('Decision reproduced · Effective 2026-11-23', { exact: true }).waitFor();
+    const sourceCheck = replay.locator('#verify-source-form');
+    const sourceMatch = replay.getByText('Source file matches the saved catalog digest.', { exact: true });
+    const sourceMismatch = replay.getByText('Source file differs from the saved catalog digest.', { exact: true });
+    await sourceMatch.waitFor();
+    const sourceMatchBox = await sourceMatch.boundingBox();
+    assert.ok(sourceMatchBox && sourceMatchBox.y >= 0 && sourceMatchBox.y + sourceMatchBox.height <= 844,
+        'The source check is visible on arrival in the mobile viewport.');
     assert.match(await replayReport.innerText(), /within fourteen days of delivery/);
     assert.equal(await replayReport.getByRole('link', { name: 'Open source PDF at page 2' }).getAttribute('href'), publishedPdf);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+    const pdfAsset = publishedPdf.replace('#page=2', '');
+    await page.route(pdfAsset, route => route.fulfill({
+        contentType: 'application/pdf', path: resolve(dist, 'examples/atlas-manual-v1.pdf'),
+    }));
+    await replay.getByRole('button', { name: 'Verify the PDF example' }).click();
+    await sourceMismatch.waitFor();
+    assert.equal(await replayStatus.textContent(), 'Decision reproduced · Effective 2026-11-23');
+    await page.unroute(pdfAsset);
 
     const previousRequests = requests.length;
     await page.context().setOffline(true);
@@ -439,8 +455,23 @@ try {
     await replayButton.click();
     await replay.getByText('Decision reproduced · Effective 2026-11-23', { exact: true }).waitFor();
     assert.equal(await replayReport.getByRole('link', { name: 'Open source PDF at page 2' }).getAttribute('href'), publishedPdf);
+    assert.equal(await sourceCheck.getByLabel('Source document').inputValue(), 'atlas-manual');
+    await sourceCheck.getByLabel('Source file').setInputFiles(resolve(dist, 'examples/atlas-manual-v1.pdf'));
+    await sourceCheck.getByRole('button', { name: 'Check file against decision' }).click();
+    await sourceMismatch.waitFor();
+    await sourceCheck.getByLabel('Source file').setInputFiles(resolve(dist, 'examples/atlas-manual.pdf'));
+    await sourceCheck.getByRole('button', { name: 'Check file against decision' }).click();
+    await sourceMatch.waitFor();
+
+    const pageDecision = structuredClone(pdfDecision);
+    pageDecision.format = 'memory-policy-audit/v3';
+    for (const revision of pageDecision.catalog.revisions) delete revision.source_sha256;
+    await replayInput.setInputFiles(file('page-decision-without-digests.json', pageDecision));
+    await replayButton.click();
+    await replay.getByText('No source digests for the reproduced context.', { exact: true }).waitFor();
+    assert.equal(await sourceCheck.isVisible(), false);
     assert.deepEqual(requests.slice(previousRequests), []);
-    console.log('Chrome verifies a saved decision offline, rejects a changed citation, and accepts the original on retry.');
+    console.log('Chrome detects a replaced PDF at the same URL, rejects a changed citation, and checks both files offline.');
 
     await page.context().setOffline(false);
     await page.goto(policy.origin + '/memory-policy-audit/?compare=publications#compare-decisions');

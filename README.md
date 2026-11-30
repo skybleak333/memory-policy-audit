@@ -144,7 +144,22 @@ php bin/memory-audit audit --catalog=examples/policies.json \
 php bin/memory-audit replay --record=decision.json
 ```
 
-CLI replay uses the file and a local Relate executable. It exits with an error if the result differs. Both the CLI and the browser support the original `memory-policy-audit/v1` format, `v2` for reports with conflicts and `v3` for PDF page citations. Associate the record with your application request in your audit log to track its origin.
+CLI replay uses the file and a local Relate executable. It exits with an error if the result differs. Both the CLI and the browser support the original `memory-policy-audit/v1` format, `v2` for reports with conflicts, `v3` for PDF page citations and `v4` for catalogs with source digests. Associate the record with your application request in your audit log to track its origin.
+
+### Check the original source file
+
+To check that a PDF still has the same bytes, put the lowercase SHA-256 digest of the approved file in the revision's `source_sha256` field. The decision records that catalog. A replacement file can then fail verification even when its URL and the replayed decision still match. The expected digest comes from the saved catalog, so use a decision record from a trusted audit run.
+
+The [PDF verification example](https://skybleak333.github.io/memory-policy-audit/?verify=pdf#verify-decision) checks the bundled PDF automatically. For your own decision, replay the JSON, pick a source from the reproduced agent context and select the file to check. The browser hashes your file locally.
+
+```sh
+php bin/memory-audit audit --catalog=examples/pdf-policies.json \
+  --knowledge-search=examples/knowledge-search-pdf.json --as-of=2026-11-23 --record > pdf-decision.json
+php bin/memory-audit replay --record=pdf-decision.json \
+  --source-id=atlas-manual --source-file=examples/atlas-manual.pdf
+```
+
+Try `examples/atlas-manual-v1.pdf` as the source file to see the mismatch. For a live Knowledge Bank, obtain the source with the [hindsight-php original-file download](https://github.com/skybleak333/hindsight-php#upload-a-pdf-and-cite-a-page).
 
 ## Compare two decisions
 

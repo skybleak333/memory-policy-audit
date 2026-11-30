@@ -12,6 +12,7 @@ final class DecisionRecord
     private const ORIGINAL_FORMAT = 'memory-policy-audit/v1';
     private const CONFLICT_FORMAT = 'memory-policy-audit/v2';
     private const PAGE_FORMAT = 'memory-policy-audit/v3';
+    private const SOURCE_FORMAT = 'memory-policy-audit/v4';
 
     /** Capture the inputs of a completed audit and the report it produced. */
     public static function capture(Catalog $catalog, array $recall, array $report): array
@@ -35,6 +36,7 @@ final class DecisionRecord
 
         return [
             'format' => match (true) {
+                array_column($catalog->revisions, 'source_sha256') !== [] => self::SOURCE_FORMAT,
                 array_column($report['context'], 'source_page') !== [] => self::PAGE_FORMAT,
                 isset($report['conflicts']) => self::CONFLICT_FORMAT,
                 default => self::ORIGINAL_FORMAT,
@@ -48,7 +50,7 @@ final class DecisionRecord
     public static function replay(array $record, Audit $audit): array
     {
         $format = $record['format'] ?? null;
-        if (!in_array($format, [self::ORIGINAL_FORMAT, self::CONFLICT_FORMAT, self::PAGE_FORMAT], true)) {
+        if (!in_array($format, [self::ORIGINAL_FORMAT, self::CONFLICT_FORMAT, self::PAGE_FORMAT, self::SOURCE_FORMAT], true)) {
             throw new InvalidArgumentException('Unsupported decision record format.');
         }
 
@@ -82,6 +84,24 @@ final class DecisionRecord
         }
 
         return $actual;
+    }
+
+    /** Check the bytes of an explicit local file after replay has verified the decision. */
+    public static function verifySourceFile(array $record, array $report, string $documentId, string $path): void
+    {
+        $hashes = array_column($record['catalog']['revisions'], 'source_sha256', 'id');
+        if (!isset($hashes[$documentId]) || !in_array($documentId, array_column($report['context'], 'document_id'), true)) {
+            throw new InvalidArgumentException("The decision has no source digest for {$documentId} in agent context.");
+        }
+
+        $localPath = realpath($path);
+        $actual = $localPath !== false && is_file($localPath) ? @hash_file('sha256', $localPath) : false;
+        if ($actual === false) {
+            throw new RuntimeException('Could not read the source file.');
+        }
+        if (!hash_equals($hashes[$documentId], $actual)) {
+            throw new RuntimeException("Source file for {$documentId} differs from the saved catalog digest.");
+        }
     }
 
     private static function sortedKeys(array $value): array

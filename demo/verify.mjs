@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import init, { RelateDb } from '@relate/relate-wasm';
-import { audit, captureDecision, compareDecisions, replayDecision, seed } from './audit.js';
+import { audit, captureDecision, compareDecisions, decisionSources, replayDecision, seed } from './audit.js';
 import { evaluateDataset } from './evaluation.js';
 import { readLocalInputs } from './inputs.js';
 
@@ -166,10 +166,31 @@ try {
         const record = captureDecision(pdf.catalog.revisions, pdf.recall, report);
         const file = join(replayDirectory, 'pdf-decision.json');
         await writeFile(file, JSON.stringify(record));
-        assert.equal(record.format, 'memory-policy-audit/v3');
+        assert.equal(record.format, 'memory-policy-audit/v4');
         assert.equal(report.context[0].source_page, 2);
         assert.deepEqual(record, cli('audit', '--catalog=examples/pdf-policies.json', '--knowledge-search=examples/knowledge-search-pdf.json', '--as-of=2026-11-23', '--record'));
         assert.deepEqual(cli('replay', '--record=' + file, '--json'), report);
+        assert.deepEqual(cli('replay', '--record=' + file, '--source-id=atlas-manual', '--source-file=examples/atlas-manual.pdf', '--json'), report);
+        assert.deepEqual(decisionSources(record, report), [{ id: 'atlas-manual', sha256: pdf.catalog.revisions[1].source_sha256 }]);
+
+        for (const [id, path, message] of [
+            ['atlas-manual', 'examples/atlas-manual-v1.pdf', 'differs from the saved catalog digest'],
+            ['atlas-manual-v1', 'examples/atlas-manual-v1.pdf', 'no source digest for atlas-manual-v1 in agent context'],
+            ['atlas-manual', 'examples/missing.pdf', 'Could not read the source file'],
+        ]) {
+            const verification = spawnSync('php', ['bin/memory-audit', 'replay', '--record=' + file, '--source-id=' + id, '--source-file=' + path, '--relate=' + binary], {
+                cwd: fileURLToPath(root), encoding: 'utf8',
+            });
+            assert.equal(verification.status, 1);
+            assert.equal(verification.stdout, '');
+            assert.ok(verification.stderr.includes(message), verification.stderr);
+        }
+
+        const pageRecord = structuredClone(record);
+        pageRecord.format = 'memory-policy-audit/v3';
+        for (const revision of pageRecord.catalog.revisions) delete revision.source_sha256;
+        assert.deepEqual(replayDecision(pageRecord, runAudit), report);
+        assert.deepEqual(decisionSources(pageRecord, report), []);
 
         const nativeCatalog = structuredClone(pdf.catalog);
         assert.deepEqual(replayDecision(record, runAudit), report);
@@ -179,7 +200,10 @@ try {
         const changed = structuredClone(record);
         changed.report.context[0].citation = changed.report.context[0].citation.replace('#page=2', '#page=1');
         assert.throws(() => replayDecision(changed, runAudit), /does not match/);
-        assert.throws(() => replayDecision({ ...record, format: 'memory-policy-audit/v4' }, runAudit), /Unsupported/);
+        assert.throws(() => replayDecision({ ...record, format: 'memory-policy-audit/v5' }, runAudit), /Unsupported/);
+        const malformed = structuredClone(record);
+        malformed.catalog.revisions[1].source_sha256 += '\n';
+        assert.throws(() => replayDecision(malformed, runAudit), /needs a lowercase SHA-256 digest/);
         const nativeCitation = 'https://hindsight.example.test/api/v1/default/knowledge-banks/manuals/documents/atlas-%6danual/file';
         const catalogFile = join(replayDirectory, 'native-pdf-catalog.json');
         for (const [citation, page] of [
@@ -207,7 +231,8 @@ try {
 
 console.log('Browser WASM and PHP CLI agree on ' + checked + ' date and recall combinations.');
 console.log('The PHP CLI replays and compares exported browser decisions, including a custom catalog.');
-console.log('Browser replay accepts all three record formats and rejects a changed PDF citation.');
+console.log('Browser replay accepts all four record formats and rejects a changed PDF citation.');
+console.log('The CLI checks the original source bytes and rejects a different, missing, or unrelated file.');
 console.log('Browser comparison matches the PHP CLI for changed, reordered and identical inputs.');
 
 const dataset = JSON.parse(await read('examples/evaluation.json'));

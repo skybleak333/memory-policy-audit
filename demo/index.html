@@ -133,7 +133,7 @@
 
         <section id="verify-decision" class="context evaluation" aria-labelledby="verify-decision-title">
             <h2 id="verify-decision-title">Verify a saved decision</h2>
-            <p class="fact">Relate rebuilds the report from the inputs saved in the JSON. The file stays in your browser.</p>
+            <p class="fact">Relate rebuilds the report from the saved inputs. Files you select stay in this tab.</p>
             <form id="verify-decision-form" class="local-audit-form">
                 <label>Decision JSON <input name="decision" type="file" accept=".json,application/json" required></label>
                 <button class="download-decision" type="submit">Verify decision</button>
@@ -147,6 +147,12 @@
                 <h3>Reproduced agent context</h3>
                 <ol id="verified-decision-context" class="decisions"></ol>
                 <div id="verified-decision-conflicts"></div>
+                <p id="verify-source-status" class="runtime" role="status"></p>
+                <form id="verify-source-form" class="local-audit-form" hidden>
+                    <label>Source document <select name="document" required></select></label>
+                    <label>Source file <input name="source" type="file" required></label>
+                    <button class="download-decision" type="submit">Check file against decision</button>
+                </form>
             </div>
         </section>
 

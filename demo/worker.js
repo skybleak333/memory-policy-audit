@@ -1,5 +1,5 @@
 import init, { RelateDb } from './relate/relate.js';
-import { audit, captureDecision, compareDecisions, replayDecision, seed } from './audit.js';
+import { audit, captureDecision, compareDecisions, decisionSources, replayDecision, seed } from './audit.js';
 import { evaluateDataset } from './evaluation.js';
 import { isDate, normalizeAuditInputs, readDecisionFile, readLocalInputs } from './inputs.js';
 
@@ -65,7 +65,8 @@ self.addEventListener('message', async ({ data }) => {
             } else {
                 record = await readDecisionFile(decisionFile);
             }
-            self.postMessage({ request, report: replayDecision(record, run) });
+            const report = replayDecision(record, run);
+            self.postMessage({ request, report, sources: decisionSources(record, report), example });
             return;
         }
         if (request.side === 'saved-comparison') {

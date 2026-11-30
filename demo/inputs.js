@@ -47,6 +47,11 @@ function readCatalog(data) {
         if (!Array.isArray(supersedes) || supersedes.some(value => typeof value !== 'string' || value.trim() === '')) {
             throw new Error('Revision ' + id + ' needs a list of predecessor IDs in supersedes.');
         }
+        const hasDigest = Object.hasOwn(input, 'source_sha256');
+        const digest = input.source_sha256;
+        if (hasDigest && (typeof digest !== 'string' || digest.length !== 64 || /[^a-f0-9]/.test(digest))) {
+            throw new Error('Revision ' + id + ' needs a lowercase SHA-256 digest in source_sha256.');
+        }
         revisions.set(id, {
             id,
             policy: requiredString(input.policy, label + ' policy'),
@@ -55,6 +60,7 @@ function readCatalog(data) {
             citation,
             supersedes: [...new Set(supersedes)],
             excerpt: input.excerpt == null ? null : requiredString(input.excerpt, label + ' excerpt'),
+            ...(hasDigest ? { source_sha256: digest } : {}),
         });
     }
     for (const revision of revisions.values()) {
