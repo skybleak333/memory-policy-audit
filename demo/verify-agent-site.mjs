@@ -209,6 +209,7 @@ try {
     assert.match(await comparison.locator('.comparison-side').nth(0).textContent(), /21-day refund window.*\/v2/);
     assert.match(await comparison.locator('.comparison-side').nth(1).textContent(), /14-day refund window.*\/v3/);
     assert.match(await comparison.locator('#publication-changes').textContent(), /annual-refunds-v3, published Nov 10, effective Nov 1/);
+    const publicationRecords = new Map();
     for (const [name, cutoff] of [['Download comparison decision', '2026-11-05'], ['Download selected decision', '2026-11-10']]) {
         const [snapshot] = await Promise.all([
             page.waitForEvent('download'),
@@ -216,6 +217,7 @@ try {
         ]);
         const saved = JSON.parse(await readFile(await snapshot.path(), 'utf8'));
         assert.equal(saved.report.known_on, cutoff);
+        publicationRecords.set(cutoff, saved);
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.getByLabel('Comparison cutoff').fill('');
@@ -414,6 +416,44 @@ try {
     assert.equal(await replayReport.getByRole('link', { name: 'Open source PDF at page 2' }).getAttribute('href'), publishedPdf);
     assert.deepEqual(requests.slice(previousRequests), []);
     console.log('Chrome verifies a saved decision offline, rejects a changed citation, and accepts the original on retry.');
+
+    await page.context().setOffline(false);
+    await page.goto(policy.origin + '/memory-policy-audit/?compare=publications#compare-decisions');
+    const savedComparison = page.locator('#compare-decisions');
+    const savedResults = savedComparison.locator('#saved-comparison-results');
+    const beforeInput = savedComparison.getByLabel('Before JSON');
+    const afterInput = savedComparison.getByLabel('After JSON');
+    const compareButton = savedComparison.getByRole('button', { name: 'Compare decisions', exact: true });
+    await savedComparison.getByText('Both decisions reproduced.', { exact: true }).waitFor();
+    assert.match(await savedResults.innerText(), /Published by 2026-11-05[\s\S]*Published by 2026-11-10/);
+    assert.match(await savedResults.innerText(), /Newly visible.*annual-refunds-v3/);
+    assert.match(await savedResults.innerText(), /21-day refund window[\s\S]*14-day refund window/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+    const comparisonRequests = requests.length;
+    await page.context().setOffline(true);
+    await beforeInput.setInputFiles(file('before.json', publicationRecords.get('2026-11-10')));
+    const editedBefore = structuredClone(publicationRecords.get('2026-11-05'));
+    editedBefore.report.context[0].text = 'Unapproved refund window.';
+    await afterInput.setInputFiles(file('edited-after.json', editedBefore));
+    await compareButton.click();
+    await savedComparison.getByText(/^Could not verify the after record/).waitFor();
+    assert.equal(await savedResults.isVisible(), false);
+
+    await afterInput.setInputFiles(file('after.json', publicationRecords.get('2026-11-05')));
+    await compareButton.click();
+    await savedComparison.getByText('Both decisions reproduced.', { exact: true }).waitFor();
+    assert.match(await savedResults.innerText(), /No longer visible.*annual-refunds-v3/);
+    assert.match(await savedResults.innerText(), /14-day refund window[\s\S]*21-day refund window/);
+    assert.equal(await savedResults.getByRole('link', { name: 'https://policies.example/refunds/annual/v2' }).getAttribute('href'), 'https://policies.example/refunds/annual/v2');
+
+    await beforeInput.setInputFiles([]);
+    await afterInput.setInputFiles([]);
+    await savedComparison.getByRole('button', { name: 'Try the example' }).click();
+    await savedComparison.getByText('Both decisions reproduced.', { exact: true }).waitFor();
+    assert.match(await savedResults.innerText(), /21-day refund window[\s\S]*14-day refund window/);
+    assert.deepEqual(requests.slice(comparisonRequests), []);
+    console.log('Chrome compares exported decisions offline in either direction and rejects a changed report.');
 } finally {
     await browser?.close();
     for (const instance of [policy, caller]) instance?.server.close();

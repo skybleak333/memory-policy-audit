@@ -132,12 +132,35 @@
                 <label>Decision JSON <input name="decision" type="file" accept=".json,application/json" required></label>
                 <button class="download-decision" type="submit">Verify decision</button>
             </form>
-            <button id="verify-pdf-example" class="download-decision" type="button">Verify the PDF example</button>
+            <div class="local-audit-actions">
+                <button id="verify-pdf-example" class="download-decision" type="button">Verify the PDF example</button>
+                <a href="#compare-decisions">Compare two saved decisions</a>
+            </div>
             <p id="verify-decision-status" class="runtime" role="status"></p>
             <div id="verified-decision-report" class="local-audit-report" hidden>
                 <h3>Reproduced agent context</h3>
                 <ol id="verified-decision-context" class="decisions"></ol>
                 <div id="verified-decision-conflicts"></div>
+            </div>
+        </section>
+
+        <section id="compare-decisions" class="context evaluation" aria-labelledby="compare-decisions-title">
+            <h2 id="compare-decisions-title">Compare two saved decisions</h2>
+            <p class="fact">Verify two exports in your browser, then compare policy text, sources and publication dates.</p>
+            <form id="saved-comparison-form" class="local-audit-form">
+                <label>Before JSON <input name="before" type="file" accept=".json,application/json" required></label>
+                <label>After JSON <input name="after" type="file" accept=".json,application/json" required></label>
+                <div class="local-audit-actions">
+                    <button class="download-decision" type="submit">Compare decisions</button>
+                    <button id="compare-publication-example" class="download-decision" type="button">Try the example</button>
+                </div>
+            </form>
+            <p id="saved-comparison-status" class="runtime" role="status"></p>
+            <div id="saved-comparison-results" class="local-audit-report" hidden>
+                <div id="saved-comparison-dates"></div>
+                <p id="saved-comparison-inputs" class="reason" hidden></p>
+                <ul id="saved-comparison-revisions" class="publication-changes"></ul>
+                <ul id="saved-comparison-context" class="decisions"></ul>
             </div>
         </section>
 

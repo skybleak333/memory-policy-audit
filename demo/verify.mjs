@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import init, { RelateDb } from '@relate/relate-wasm';
-import { audit, captureDecision, replayDecision, seed } from './audit.js';
+import { audit, captureDecision, compareDecisions, replayDecision, seed } from './audit.js';
 import { evaluateDataset } from './evaluation.js';
 import { readLocalInputs } from './inputs.js';
 
@@ -82,6 +82,25 @@ try {
     assert.deepEqual(difference.newly_visible.map(revision => revision.id), ['annual-refunds-v3']);
     assert.equal(difference.context_changes[0].before[0].citation, 'https://policies.example/refunds/annual/v2');
     assert.equal(difference.context_changes[0].after[0].citation, 'https://policies.example/refunds/annual/v3');
+    const before = exported.get('2026-11-05');
+    const after = exported.get('2026-11-10');
+    assert.deepEqual(compareDecisions(before, after, runAudit), difference);
+
+    const changed = structuredClone(after);
+    changed.report.context[0].citation = before.report.context[0].citation;
+    assert.throws(() => compareDecisions(before, changed, runAudit), /Could not verify the after record/);
+
+    const fullRecall = JSON.parse(await read('examples/recall.json'));
+    const changedRecall = captureDecision(revisions, fullRecall, runAudit({ revisions }, fullRecall, '2026-11-05', '2026-11-10'));
+    const changedCatalog = structuredClone(after);
+    changedCatalog.catalog.revisions.reverse();
+    const beforeFile = join(replayDirectory, 'compare-before.json');
+    const afterFile = join(replayDirectory, 'compare-after.json');
+    for (const [first, second] of [[after, before], [after, after], [after, changedRecall], [after, changedCatalog]]) {
+        await writeFile(beforeFile, JSON.stringify(first));
+        await writeFile(afterFile, JSON.stringify(second));
+        assert.deepEqual(compareDecisions(first, second, runAudit), cli('compare', '--before=' + beforeFile, '--after=' + afterFile, '--json'));
+    }
 
     const older = { id: 'old', policy: 'credits', effective_on: '2026-01-01', citation: 'https://policies.example/old' };
     const revision = { ...older, effective_on: '2026-11-01', supersedes: ['old', 'old'] };
@@ -154,6 +173,9 @@ try {
 
         const nativeCatalog = structuredClone(pdf.catalog);
         assert.deepEqual(replayDecision(record, runAudit), report);
+        await writeFile(beforeFile, JSON.stringify(after));
+        await writeFile(afterFile, JSON.stringify(record));
+        assert.deepEqual(compareDecisions(after, record, runAudit), cli('compare', '--before=' + beforeFile, '--after=' + afterFile, '--json'));
         const changed = structuredClone(record);
         changed.report.context[0].citation = changed.report.context[0].citation.replace('#page=2', '#page=1');
         assert.throws(() => replayDecision(changed, runAudit), /does not match/);
@@ -186,6 +208,7 @@ try {
 console.log('Browser WASM and PHP CLI agree on ' + checked + ' date and recall combinations.');
 console.log('The PHP CLI replays and compares exported browser decisions, including a custom catalog.');
 console.log('Browser replay accepts all three record formats and rejects a changed PDF citation.');
+console.log('Browser comparison matches the PHP CLI for changed, reordered and identical inputs.');
 
 const dataset = JSON.parse(await read('examples/evaluation.json'));
 const evaluation = await evaluateDataset(

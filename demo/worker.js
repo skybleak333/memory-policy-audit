@@ -1,5 +1,5 @@
 import init, { RelateDb } from './relate/relate.js';
-import { audit, captureDecision, replayDecision, seed } from './audit.js';
+import { audit, captureDecision, compareDecisions, replayDecision, seed } from './audit.js';
 import { evaluateDataset } from './evaluation.js';
 import { isDate, normalizeAuditInputs, readDecisionFile, readLocalInputs } from './inputs.js';
 
@@ -41,7 +41,8 @@ function runAudit(queries, catalog, recall, date, knownOn) {
     }
 }
 
-self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnly, catalogFile, recallFile, decisionFile, source, example, request } }) => {
+self.addEventListener('message', async ({ data }) => {
+    const { date, knownOn = null, staleOnly, catalogFile, recallFile, decisionFile, source, example, request } = data;
     try {
         const { catalog, fullRecall, staleRecall, queries } = await ready;
         const run = (input, recall, asOf, cutoff) => runAudit(queries, input, recall, asOf, cutoff);
@@ -65,6 +66,18 @@ self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnl
                 record = await readDecisionFile(decisionFile);
             }
             self.postMessage({ request, report: replayDecision(record, run) });
+            return;
+        }
+        if (request.side === 'saved-comparison') {
+            const [before, after] = example === 'publications'
+                ? ['2026-11-05', '2026-11-10'].map(cutoff => captureDecision(
+                    catalog.revisions, staleRecall, run(catalog, staleRecall, '2026-11-05', cutoff),
+                ))
+                : await Promise.all([
+                    readDecisionFile(data.beforeFile, 'Before record'),
+                    readDecisionFile(data.afterFile, 'After record'),
+                ]);
+            self.postMessage({ request, difference: compareDecisions(before, after, run) });
             return;
         }
         if (!isDate(date) || (knownOn !== null && !isDate(knownOn))) {

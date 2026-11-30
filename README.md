@@ -150,6 +150,8 @@ CLI replay uses the file and a local Relate executable. It exits with an error i
 
 The [publication comparison](https://skybleak333.github.io/memory-policy-audit/?as-of=2026-11-05&compare-known-on=2026-11-05&known-on=2026-11-10&recall=stale) keeps the effective date and recall fixed. It shows the 21-day rule alongside the 14-day rule, their citations, and the date the correction became visible. Download either decision from the comparison panel.
 
+Open **Compare two saved decisions** to compare your own before and after exports. The browser replays both locally and displays the policy text and source on each side, along with changes to the inputs and the revisions visible at each cutoff. [Compare the publication example](https://skybleak333.github.io/memory-policy-audit/?compare=publications#compare-decisions)
+
 ```sh
 php bin/memory-audit compare --before=before.json --after=after.json
 ```

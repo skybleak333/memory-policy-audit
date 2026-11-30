@@ -21,11 +21,17 @@ const replaySubmit = replayForm.querySelector('button[type="submit"]');
 const replayExample = document.querySelector('#verify-pdf-example');
 const replayStatus = document.querySelector('#verify-decision-status');
 const replayReport = document.querySelector('#verified-decision-report');
+const savedComparisonForm = document.querySelector('#saved-comparison-form');
+const savedComparisonSubmit = savedComparisonForm.querySelector('button[type="submit"]');
+const savedComparisonExample = document.querySelector('#compare-publication-example');
+const savedComparisonStatus = document.querySelector('#saved-comparison-status');
+const savedComparisonResults = document.querySelector('#saved-comparison-results');
 const pdfExampleDate = '2026-11-23';
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 let request = 0;
 let localRequest = 0;
 let replayRequest = 0;
+let savedComparisonRequest = 0;
 let decisionRecord;
 let comparisonRecord;
 let comparisonError;
@@ -261,6 +267,75 @@ function displayComparison() {
     document.querySelector('#publication-changes').replaceChildren(...changes);
 }
 
+function comparisonSource(text, citation) {
+    const link = element('a', text, 'citation');
+    link.href = citation;
+    return link;
+}
+
+function displaySavedComparison({ difference, error }) {
+    savedComparisonSubmit.disabled = false;
+    savedComparisonExample.disabled = false;
+    savedComparisonStatus.classList.toggle('error', Boolean(error));
+    savedComparisonResults.hidden = Boolean(error);
+    if (error) {
+        savedComparisonStatus.textContent = error;
+        return;
+    }
+    savedComparisonStatus.textContent = 'Both decisions reproduced.';
+    document.querySelector('#saved-comparison-dates').replaceChildren(...['before', 'after'].map(side => {
+        const { as_of, known_on } = difference[side];
+        const label = side === 'before' ? 'Before' : 'After';
+        const dates = element('p', label + ' · Effective ', 'reason');
+        dates.append(element('time', as_of));
+        if (known_on === null) {
+            dates.append(' · All publications');
+        } else {
+            dates.append(' · Published by ', element('time', known_on));
+        }
+        return dates;
+    }));
+
+    const inputs = document.querySelector('#saved-comparison-inputs');
+    const inputChanges = [];
+    if (difference.catalog_changed) inputChanges.push('Policy catalog changed.');
+    if (difference.recall_sources_changed) inputChanges.push('Recall sources or their order changed.');
+    inputs.textContent = inputChanges.join(' ');
+    inputs.hidden = inputChanges.length === 0;
+
+    const revisions = document.querySelector('#saved-comparison-revisions');
+    revisions.replaceChildren();
+    for (const [entries, label] of [
+        [difference.newly_visible, 'Newly visible'], [difference.no_longer_visible, 'No longer visible'],
+    ]) {
+        for (const revision of entries) {
+            const item = document.createElement('li');
+            item.append(label + ' · ', comparisonSource(revision.id, revision.citation),
+                ' · Published ' + revision.published_on + ' · Effective ' + revision.effective_on);
+            revisions.append(item);
+        }
+    }
+
+    const context = document.querySelector('#saved-comparison-context');
+    context.replaceChildren();
+    for (const change of difference.context_changes) {
+        const item = element('li', '', 'decision');
+        const sides = element('div', '', 'comparison-sides');
+        for (const [label, entries] of [['Before', change.before], ['After', change.after]]) {
+            const panel = element('div', '', 'comparison-side');
+            panel.append(element('p', label, 'reason'));
+            if (entries.length === 0) panel.append(element('p', 'No policy sent to the agent.', 'fact'));
+            for (const entry of entries) {
+                panel.append(element('p', entry.text, 'fact'), comparisonSource(entry.citation, entry.citation));
+            }
+            sides.append(panel);
+        }
+        item.append(element('h3', change.policy), sides);
+        context.append(item);
+    }
+    if (difference.context_changes.length === 0) context.append(element('li', 'Agent context matches.', 'fact'));
+}
+
 function displayEvaluation(evaluation, error) {
     evalButton.disabled = false;
     evalStatus.classList.toggle('error', Boolean(error || evaluation?.failed));
@@ -311,6 +386,10 @@ worker.addEventListener('message', ({ data }) => {
     }
     if (data.request.side === 'replay') {
         if (data.request.id === replayRequest) displayReplay(data);
+        return;
+    }
+    if (data.request.side === 'saved-comparison') {
+        if (data.request.id === savedComparisonRequest) displaySavedComparison(data);
         return;
     }
     if (data.request.id !== request) return;
@@ -415,6 +494,34 @@ replayForm.addEventListener('submit', event => {
 });
 replayExample.addEventListener('click', runPdfReplay);
 
+function runSavedComparison(inputs) {
+    savedComparisonSubmit.disabled = true;
+    savedComparisonExample.disabled = true;
+    savedComparisonResults.hidden = true;
+    savedComparisonStatus.classList.remove('error');
+    savedComparisonStatus.textContent = 'Replaying both decisions…';
+    worker.postMessage({ ...inputs, request: { id: ++savedComparisonRequest, side: 'saved-comparison' } });
+}
+
+function runPublicationExample() {
+    runSavedComparison({ example: 'publications' });
+}
+
+savedComparisonForm.addEventListener('change', () => {
+    savedComparisonRequest++;
+    savedComparisonSubmit.disabled = false;
+    savedComparisonExample.disabled = false;
+    savedComparisonResults.hidden = true;
+    savedComparisonStatus.classList.remove('error');
+    savedComparisonStatus.textContent = '';
+});
+savedComparisonForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const files = new FormData(savedComparisonForm);
+    runSavedComparison({ beforeFile: files.get('before'), afterFile: files.get('after') });
+});
+savedComparisonExample.addEventListener('click', runPublicationExample);
+
 evalButton.addEventListener('click', () => {
     evalButton.disabled = true;
     evalStatus.classList.remove('error');
@@ -429,11 +536,13 @@ worker.addEventListener('error', () => {
     displayEvaluation(null, error);
     displayLocalAudit({ error });
     displayReplay({ error });
+    displaySavedComparison({ error });
     evalButton.disabled = true;
     pdfExampleButton.disabled = true;
     for (const field of localForm.elements) field.disabled = true;
     replayExample.disabled = true;
     for (const field of replayForm.elements) field.disabled = true;
+    for (const field of savedComparisonForm.elements) field.disabled = true;
 });
 for (const date of dates) date.addEventListener('change', show);
 knownOn.addEventListener('change', show);
@@ -450,3 +559,4 @@ staleOnly.checked = options.get('recall') === 'stale';
 show();
 if (options.get('example') === 'pdf') runPdfExample();
 if (options.get('verify') === 'pdf') runPdfReplay();
+if (options.get('compare') === 'publications') runPublicationExample();

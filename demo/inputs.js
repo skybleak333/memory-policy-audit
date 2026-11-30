@@ -161,6 +161,6 @@ export async function readLocalInputs(catalogFile, recallFile, source = 'recall'
     return normalizeAuditInputs(catalog, savedResponse, source);
 }
 
-export function readDecisionFile(file) {
-    return readFile(file, 'Decision record');
+export function readDecisionFile(file, label = 'Decision record') {
+    return readFile(file, label);
 }

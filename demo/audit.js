@@ -196,6 +196,61 @@ export function replayDecision(record, runAudit) {
     return report;
 }
 
+export function compareDecisions(beforeRecord, afterRecord, runAudit) {
+    const before = comparisonSnapshot(beforeRecord, runAudit, 'before');
+    const after = comparisonSnapshot(afterRecord, runAudit, 'after');
+    const policies = [...new Set([...before.context.keys(), ...after.context.keys()])].sort(compareIds);
+    const contextChanges = [];
+    for (const policy of policies) {
+        const previous = before.context.get(policy) ?? [];
+        const current = after.context.get(policy) ?? [];
+        if (!sameJson(previous, current)) {
+            contextChanges.push({ policy, before: previous, after: current });
+        }
+    }
+
+    return {
+        before: before.dates,
+        after: after.dates,
+        catalog_changed: !sameJson(before.catalog, after.catalog),
+        recall_sources_changed: !sameJson(before.recallSources, after.recallSources),
+        newly_visible: [...after.visible.values()].filter(revision => !before.visible.has(revision.id)),
+        no_longer_visible: [...before.visible.values()].filter(revision => !after.visible.has(revision.id)),
+        context_changes: contextChanges,
+    };
+}
+
+function comparisonSnapshot(record, runAudit, label) {
+    let report;
+    try {
+        report = replayDecision(record, runAudit);
+    } catch (error) {
+        throw new Error('Could not verify the ' + label + ' record. ' + error.message, { cause: error });
+    }
+
+    const dates = { as_of: report.as_of, known_on: report.known_on ?? null };
+    const catalog = [...record.catalog.revisions].sort((left, right) => compareIds(left.id, right.id));
+    const policies = new Map();
+    const visible = new Map();
+    for (const { id, policy, published_on, effective_on, citation } of catalog) {
+        policies.set(id, policy);
+        if (dates.known_on === null || published_on <= dates.known_on) {
+            visible.set(id, { id, policy, published_on, effective_on, citation });
+        }
+    }
+
+    const context = new Map();
+    for (const { document_id, text, citation } of report.context) {
+        const policy = policies.get(document_id);
+        const entries = context.get(policy) ?? [];
+        entries.push({ document_id, text, citation });
+        context.set(policy, entries);
+    }
+
+    const recallSources = record.recall.results.map(({ id, document_id }) => [id, document_id]);
+    return { dates, catalog, visible, context, recallSources };
+}
+
 function sameJson(left, right) {
     if (left === right) return true;
     if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object'
