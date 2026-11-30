@@ -107,7 +107,7 @@ php bin/memory-audit replay --record=decision.json
 
 ### Cite a PDF page
 
-Open the [PDF example](https://skybleak333.github.io/memory-policy-audit/?example=pdf#local-audit) to see the approved excerpt and open the original to page 2. Download the decision from the result to replay it with the CLI.
+The [PDF example](https://skybleak333.github.io/memory-policy-audit/?example=pdf#local-audit) shows the approved excerpt beside a crop of the original page. Use the citation to open the full PDF at page 2, or download the decision to replay it with the CLI.
 
 When a passage from the current PDF revision contains the approved excerpt, the audit adds `source_page` and a `#page=` fragment to the citation in the catalog. This works with a `.pdf` URL or with Hindsight's original-file URL for the same document. To use the original-file URL, set the catalog citation to your Hindsight server URL followed by the `document_url` path from search. The person opening the citation needs access to that URL.
 

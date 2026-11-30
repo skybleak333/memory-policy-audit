@@ -111,6 +111,10 @@ h1 { max-width: 56rem; margin: 0; font-size: clamp(2.6rem, 6vw, 5rem); line-heig
 .local-audit-form button { align-self: end; justify-self: start; margin: 0; }
 .local-audit-form .local-audit-actions { grid-column: 1 / -1; margin-top: 0; }
 .local-audit-report { margin-top: 1rem; overflow-wrap: anywhere; }
+.pdf-source { min-width: 0; margin: 0; }
+.pdf-source figcaption { font-weight: 650; }
+.pdf-source img { display: block; width: 100%; height: auto; margin-top: 0.85rem; border-radius: 0.35rem; }
+.pdf-source:not([hidden]) + section { grid-column: 1 / -1; }
 
 .query-panel { margin-top: 1.05rem; border: 1px solid var(--line); border-radius: 0.6rem; padding: 0.85rem 1rem; color: var(--muted); }
 .query-panel summary { cursor: pointer; color: #e4ede5; font-weight: 650; }

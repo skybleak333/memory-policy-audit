@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
@@ -16,6 +17,7 @@ const historicalDates = { as_of: '2026-11-05', known_on: '2026-11-05' };
 const mediaTypes = {
     '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json',
     '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.pdf': 'application/pdf',
+    '.png': 'image/png',
 };
 const send = (res, value) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
 
@@ -349,6 +351,8 @@ try {
     const sourceLink = localContext.getByRole('link', { name: 'Open source PDF at page 2' });
     assert.equal(await sourceLink.getAttribute('href'), 'https://skybleak333.github.io/memory-policy-audit/examples/atlas-manual.pdf#page=2');
     assert.equal(await localContext.getByRole('link').count(), 1);
+    const sourcePreview = localAudit.locator('#local-pdf-source');
+    assert.equal(await sourcePreview.isVisible(), false);
     assert.match(await passages.nth(1).innerText(), /approved wording appears on page 2/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     assert.deepEqual(requests, []);
@@ -361,16 +365,37 @@ try {
 
     const directDemo = policy.origin + '/memory-policy-audit/?example=pdf#local-audit';
     await page.goto(directDemo);
+    assert.equal(await page.getByRole('navigation', { name: 'Audit tools' })
+        .getByRole('link', { name: 'Run the PDF example' }).evaluate(link => link.href), directDemo);
     await localAudit.getByText(/^PDF example · Effective 2026-11-23/).waitFor();
     const publishedPdf = policy.origin + '/memory-policy-audit/examples/atlas-manual.pdf#page=2';
     assert.equal(await sourceLink.getAttribute('href'), publishedPdf);
     assert.equal(await sourceLink.getAttribute('target'), '_blank');
     const linkBox = await sourceLink.boundingBox();
     assert.ok(linkBox && linkBox.y >= 0 && linkBox.y + linkBox.height <= 844, 'The PDF citation is visible on arrival in the mobile viewport.');
+    const previewImage = sourcePreview.getByRole('img', { name: 'Atlas kettles can be returned within fourteen days of delivery.' });
+    await previewImage.waitFor();
+    await page.waitForFunction(() => document.querySelector('#local-pdf-source img').naturalWidth === 686);
+    const previewBox = await previewImage.boundingBox();
+    assert.ok(previewBox && previewBox.y >= 0 && previewBox.y + previewBox.height <= 844, 'The source page is visible on arrival in the mobile viewport.');
+    assert.equal(await previewImage.evaluate(image => image.currentSrc), new URL('examples/atlas-manual-page-2.png', directDemo).href);
+
     const pdf = await page.request.get(publishedPdf);
     assert.equal(pdf.status(), 200);
     assert.equal(pdf.headers()['content-type'], 'application/pdf');
-    assert.deepEqual(await pdf.body(), await readFile(resolve(dist, 'examples/atlas-manual.pdf')));
+    const pdfBytes = await pdf.body();
+    assert.deepEqual(pdfBytes, await readFile(resolve(dist, 'examples/atlas-manual.pdf')));
+    // If the PDF changes, re-render its crop and update the source hash.
+    // From examples/: pdftoppm -f 2 -l 2 -r 144 -x 54 -y 82 -W 686 -H 72 -png -singlefile atlas-manual.pdf atlas-manual-page-2
+    assert.equal(createHash('sha256').update(pdfBytes).digest('hex'),
+        '77883fb18ac7f49105a52cf914c7c59aa571748052558ca6faad5dcdadce1a64');
+
+    await page.setViewportSize({ width: 960, height: 844 });
+    const contextHeadingBox = await localAudit.getByRole('heading', { name: 'Context for the agent' }).boundingBox();
+    const sourceBox = await sourcePreview.boundingBox();
+    assert.ok(contextHeadingBox && sourceBox && sourceBox.x > contextHeadingBox.x + contextHeadingBox.width, 'The source and agent context sit side by side on desktop.');
+    await page.setViewportSize({ width: 390, height: 844 });
+
     const [pdfExport] = await Promise.all([
         page.waitForEvent('download'),
         localAudit.getByRole('button', { name: 'Download decision JSON' }).click(),
@@ -387,7 +412,7 @@ try {
     await page.unroute(asset);
     await localAudit.getByRole('button', { name: 'Run the PDF example' }).click();
     assert.equal(await sourceLink.getAttribute('href'), publishedPdf);
-    console.log('The direct PDF example opens under a GitHub Pages subpath and links to the bundled PDF.');
+    console.log('The direct PDF example previews the original page on desktop and mobile and links to the bundled PDF.');
 
     await page.goto(policy.origin + '/memory-policy-audit/?verify=pdf#verify-decision');
     const replay = page.locator('#verify-decision');

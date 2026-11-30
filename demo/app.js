@@ -16,6 +16,7 @@ const localSubmit = localForm.querySelector('button[type="submit"]');
 const pdfExampleButton = document.querySelector('#run-pdf-example');
 const localStatus = document.querySelector('#local-audit-status');
 const localReport = document.querySelector('#local-audit-report');
+const localPdfSource = document.querySelector('#local-pdf-source');
 const replayForm = document.querySelector('#verify-decision-form');
 const replaySubmit = replayForm.querySelector('button[type="submit"]');
 const replayExample = document.querySelector('#verify-pdf-example');
@@ -196,6 +197,8 @@ function displayLocalAudit({ record, recall, source, example, error }) {
     const { context, decisions, conflicts = [] } = record.report;
     document.querySelector('#local-audit-conflicts').replaceChildren(...conflicts.map(conflictDetails));
     displayContext(document.querySelector('#local-audit-context'), context);
+    const previewCitation = new URL('examples/atlas-manual.pdf#page=2', import.meta.url).href;
+    localPdfSource.hidden = example !== 'pdf' || !context.some(entry => entry.citation === previewCitation);
     const knowledge = source === 'knowledge';
     displayDecisions(document.querySelector('#local-audit-decisions'), decisions, recall.results, knowledge);
     const resultStatus = knowledge

@@ -21,6 +21,7 @@
             <h1>Which policy was in effect?</h1>
             <p>A customer asks how long they have to request a refund. Choose when the policy needed to apply and which publications the agent could use.</p>
             <nav class="intro-links" aria-label="Audit tools">
+                <a href="?example=pdf#local-audit">Run the PDF example</a>
                 <a href="#local-audit">Audit your own JSON</a>
                 <a href="#verify-decision">Verify a saved decision</a>
                 <a href="#evaluation">Run the example evaluation</a>
@@ -88,8 +89,8 @@
         </div>
 
         <section id="local-audit" class="context evaluation" aria-labelledby="local-audit-title">
-            <h2 id="local-audit-title">Audit your own JSON</h2>
-            <p class="fact">Relate reads both files in this tab. The files stay in your browser.</p>
+            <h2 id="local-audit-title">Audit Hindsight results</h2>
+            <p class="fact">Files you select stay in this tab.</p>
             <div class="local-audit-actions">
                 <button id="run-pdf-example" class="download-decision" type="button">Run the PDF example</button>
                 <a href="#local-audit-form">Use your own files</a>
@@ -102,6 +103,11 @@
                         <h3 id="local-context-title">Context for the agent</h3>
                         <ol id="local-audit-context" class="decisions"></ol>
                     </section>
+                    <figure id="local-pdf-source" class="pdf-source" hidden>
+                        <figcaption>Original PDF · Page 2</figcaption>
+                        <img src="examples/atlas-manual-page-2.png" width="686" height="72" loading="lazy"
+                            alt="Atlas kettles can be returned within fourteen days of delivery.">
+                    </figure>
                     <section aria-labelledby="local-recall-title">
                         <h3 id="local-recall-title">Retrieved results</h3>
                         <ol id="local-audit-decisions" class="decisions"></ol>
