@@ -146,6 +146,16 @@ function conflictDetails(conflict) {
     return panel;
 }
 
+function sourceCitation(entry) {
+    if (entry.source_page === undefined) return element('p', entry.citation, 'citation');
+
+    const citation = element('a', 'Open source PDF at page ' + entry.source_page, 'citation');
+    citation.href = entry.citation;
+    citation.target = '_blank';
+    citation.rel = 'noopener';
+    return citation;
+}
+
 function displayLocalAudit({ record, recall, source, example, error }) {
     localSubmit.disabled = false;
     pdfExampleButton.disabled = false;
@@ -163,15 +173,7 @@ function displayLocalAudit({ record, recall, source, example, error }) {
     list.replaceChildren();
     for (const entry of context) {
         const item = element('li', '', 'decision');
-        const citation = entry.source_page === undefined
-            ? element('p', entry.citation, 'citation')
-            : element('a', 'Open source PDF at page ' + entry.source_page, 'citation');
-        if (entry.source_page !== undefined) {
-            citation.href = entry.citation;
-            citation.target = '_blank';
-            citation.rel = 'noopener';
-        }
-        item.append(element('p', entry.text, 'fact'), citation);
+        item.append(element('p', entry.text, 'fact'), sourceCitation(entry));
         if (entry.recovered_from) {
             item.append(element('p', 'Recovered from ' + entry.recovered_from + '.', 'reason'));
         }
@@ -260,7 +262,7 @@ function displayEvaluation(evaluation, error) {
         item.append(header, dates);
         if (report.context.length === 0) item.append(element('p', 'No policy sent to the agent.', 'fact'));
         for (const entry of report.context) {
-            item.append(element('p', entry.text, 'fact'), element('p', entry.citation, 'citation'));
+            item.append(element('p', entry.text, 'fact'), sourceCitation(entry));
         }
         item.append(...(report.conflicts ?? []).map(conflictDetails));
         for (const { field, expected, actual } of differences) {

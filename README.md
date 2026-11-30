@@ -4,7 +4,7 @@ Check the sources before their text reaches an AI agent. Hindsight retrieves rem
 
 [Try the browser demo](https://skybleak333.github.io/memory-policy-audit/). Turn on **Recall only the oldest policy** to see Relate recover an approved excerpt from the version graph. The demo runs the same Cypher as the PHP tool in WebAssembly.
 
-Run the [browser evaluation](https://skybleak333.github.io/memory-policy-audit/#evaluation) to inspect the text and citations an agent would receive from eight saved recall cases. One case shows [why competing revisions block the answer](#inspect-a-policy-conflict) even when search returned only an older source. Use the [same dataset in CI](#evaluate-policy-decisions-in-ci).
+Run the [browser evaluation](https://skybleak333.github.io/memory-policy-audit/#evaluation) to inspect the text and citations an agent would receive from nine saved Hindsight cases. The [PDF case](#cite-a-pdf-page) checks the exact source URL and page. One case shows [why competing revisions block the answer](#inspect-a-policy-conflict) even when search returned only an older source. Use the [same dataset in CI](#evaluate-policy-decisions-in-ci).
 
 In the demo, the highest-ranked memory says customers have 30 days to request a refund. The current policy says 14. The draft for next month says 7. The audit keeps the 14-day fact and cites the current document.
 
@@ -40,7 +40,7 @@ Run the included dataset with PHP and Relate. It checks stale recall, correction
 php bin/memory-audit eval --dataset=examples/evaluation.json
 ```
 
-For your own dataset, copy [examples/evaluation.json](examples/evaluation.json). Set `catalog` to your revision catalog and give each case an `id`, a saved `recall` response, an `as_of` date and optionally `known_on`. A case can override `catalog`. File paths are relative to the dataset. Write the expected `statuses` in recall order and the exact expected `context`, including document IDs, text, citations and `recovered_from` where applicable. Use an empty context for a case where the agent should receive no policy.
+For your own dataset, copy [examples/evaluation.json](examples/evaluation.json). Set `catalog` to your revision catalog and give each case an `id`, either a saved `recall` or `knowledge_search` response, an `as_of` date and optionally `known_on`. A case can override `catalog`. File paths are relative to the dataset. Write the expected `statuses` in the order of the audited text results and the exact expected `context`, including document IDs, text and citations. Include `source_page` for a verified PDF page and `recovered_from` for a recovered excerpt. Use an empty context for a case where the agent should receive no policy.
 
 Set `conflicting_policies` to check which policies were withheld because multiple revisions remained in effect. List the policy IDs in the order their sources first appeared in recall.
 

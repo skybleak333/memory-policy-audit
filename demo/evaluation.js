@@ -1,3 +1,5 @@
+import { readKnowledgeSearch } from './inputs.js';
+
 function orderedContext(context) {
     return context.map(entry => Object.fromEntries(
         Object.keys(entry).sort().map(key => [key, entry[key]]),
@@ -13,7 +15,16 @@ export async function evaluateDataset(dataset, read, runAudit) {
 
     const cases = [];
     for (const test of dataset.cases) {
-        const [catalog, recall] = await Promise.all([fixture(test.catalog ?? dataset.catalog), fixture(test.recall)]);
+        const hasKnowledgeSearch = Object.hasOwn(test, 'knowledge_search');
+        if (Object.hasOwn(test, 'recall') === hasKnowledgeSearch) {
+            throw new Error('Case ' + test.id + ': Choose one saved input: recall or knowledge_search.');
+        }
+        const source = hasKnowledgeSearch ? 'knowledge_search' : 'recall';
+        if (typeof test[source] !== 'string' || test[source].trim() === '') {
+            throw new Error('Case ' + test.id + ': Expected a non-empty ' + source + ' string.');
+        }
+        const [catalog, savedResponse] = await Promise.all([fixture(test.catalog ?? dataset.catalog), fixture(test[source])]);
+        const recall = hasKnowledgeSearch ? readKnowledgeSearch(savedResponse) : savedResponse;
         const report = runAudit(catalog, recall, test.as_of, test.known_on ?? null);
         const actual = {
             statuses: report.decisions.map(decision => decision.status),

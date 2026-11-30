@@ -88,7 +88,7 @@ function readRecall(data) {
     }) };
 }
 
-function readKnowledgeSearch(data) {
+export function readKnowledgeSearch(data) {
     if (!Array.isArray(data?.results)) {
         throw new Error('The knowledge search response must contain a results list.');
     }

@@ -179,4 +179,9 @@ assert.deepEqual(
     { ...evaluation, cases: evaluation.cases.map(({ id, passed, differences }) => ({ id, passed, differences })) },
     cli('eval', '--dataset=examples/evaluation.json', '--json'),
 );
+const pdfCase = dataset.cases.find(test => test.id === 'cite-the-verified-pdf-page');
+await assert.rejects(
+    evaluateDataset({ ...dataset, cases: [{ ...pdfCase, recall: 'stale-recall.json' }] }),
+    /Choose one saved input: recall or knowledge_search\./,
+);
 console.log('Browser WASM and PHP CLI pass the same ' + evaluation.passed + ' evaluation cases.');

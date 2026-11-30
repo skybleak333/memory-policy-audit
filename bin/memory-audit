@@ -248,7 +248,15 @@ function evaluateDataset(Audit $audit, string $file): array
         try {
             $catalogFile = array_key_exists('catalog', $case) ? Catalog::requiredString($case, 'catalog') : $defaultCatalog;
             $catalog = $catalogs[$catalogFile] ??= new Catalog(readJson($directory.'/'.$catalogFile));
-            $recall = readJson($directory.'/'.Catalog::requiredString($case, 'recall'));
+            $hasKnowledgeSearch = array_key_exists('knowledge_search', $case);
+            if (array_key_exists('recall', $case) === $hasKnowledgeSearch) {
+                throw new InvalidArgumentException('Choose one saved input: recall or knowledge_search.');
+            }
+            $source = $hasKnowledgeSearch ? 'knowledge_search' : 'recall';
+            $recall = readJson($directory.'/'.Catalog::requiredString($case, $source));
+            if ($hasKnowledgeSearch) {
+                $recall = KnowledgeSearch::toRecall($recall);
+            }
             $asOf = Catalog::requiredString($case, 'as_of');
             $knownOn = array_key_exists('known_on', $case) ? Catalog::requiredString($case, 'known_on') : null;
             $expected = $case['expect'] ?? null;

@@ -111,6 +111,23 @@
                     }
                 ]
             }
+        },
+        {
+            "id": "cite-the-verified-pdf-page",
+            "catalog": "pdf-policies.json",
+            "knowledge_search": "knowledge-search-pdf.json",
+            "as_of": "2026-11-23",
+            "expect": {
+                "statuses": ["current", "current", "superseded"],
+                "context": [
+                    {
+                        "document_id": "atlas-manual",
+                        "text": "Atlas kettles can be returned within fourteen days of delivery.",
+                        "citation": "https://skybleak333.github.io/memory-policy-audit/examples/atlas-manual.pdf#page=2",
+                        "source_page": 2
+                    }
+                ]
+            }
         }
     ]
 }

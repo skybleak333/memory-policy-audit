@@ -225,17 +225,21 @@ try {
     await page.getByRole('link', { name: 'Run the example evaluation' }).click();
     assert.equal(new URL(page.url()).hash, '#evaluation');
     await page.getByRole('button', { name: 'Run the dataset' }).click();
-    await page.getByText('8 passed, 0 failed.', { exact: true }).waitFor();
+    await page.getByText('9 passed, 0 failed.', { exact: true }).waitFor();
     const results = page.locator('#evaluation-results > li');
-    assert.equal(await results.count(), 8);
+    assert.equal(await results.count(), 9);
     const conflict = results.filter({ has: page.getByRole('heading', { name: 'Explain conflict from stale recall' }) });
     assert.match(await conflict.innerText(), /No policy sent to the agent/);
     assert.equal(await conflict.getByRole('link', { name: 'annual-refunds-v3' }).getAttribute('href'), 'https://policies.example/refunds/annual/v3');
     assert.equal(await conflict.getByRole('link', { name: 'annual-refunds-v4' }).getAttribute('href'), 'https://policies.example/refunds/annual/v4');
     const correction = results.filter({ has: page.getByRole('heading', { name: 'Apply a backdated correction' }) });
     assert.match(await correction.innerText(), /14-day refund window[\s\S]*annual\/v3/);
+    const pdfCase = results.filter({ has: page.getByRole('heading', { name: 'Cite the verified pdf page' }) });
+    assert.match(await pdfCase.innerText(), /within fourteen days of delivery/);
+    assert.equal(await pdfCase.getByRole('link', { name: 'Open source PDF at page 2' }).getAttribute('href'),
+        'https://skybleak333.github.io/memory-policy-audit/examples/atlas-manual.pdf#page=2');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-    console.log('The browser evaluates all eight cases and links both conflicting revisions from a stale recall.');
+    console.log('The browser evaluates all nine cases, including a direct PDF page citation and both conflicting revisions.');
 
     await page.goto(policy.origin + '/#local-audit');
     await page.waitForFunction(() => document.querySelector('#status').textContent === 'Relate checked 4 recalled facts.');
