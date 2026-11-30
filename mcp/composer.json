@@ -16,7 +16,7 @@
     ],
     "require": {
         "php": "^8.2",
-        "fedoseev/hindsight-php": "^0.18",
+        "fedoseev/hindsight-php": "^0.18 || ^0.19",
         "fedoseev/memory-policy-audit": "dev-main",
         "mcp/sdk": "^0.10"
     },

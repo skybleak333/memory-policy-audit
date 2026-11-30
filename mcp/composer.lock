@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8c64f532ce340f9488dc53bc46a7f504",
+    "content-hash": "df08122dba5a3cd78e572753118e91fb",
     "packages": [
         {
             "name": "doctrine/deprecations",
@@ -155,10 +155,10 @@
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "fb9a219907083bc9bb1f75d138ae77ca70eb6872"
+                "reference": "1de7f9f811c02a075511729529f697f7e09a6828"
             },
             "require": {
-                "fedoseev/hindsight-php": "^0.15 || ^0.16 || ^0.17 || ^0.18",
+                "fedoseev/hindsight-php": "^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19",
                 "php": "^8.2"
             },
             "type": "library",
