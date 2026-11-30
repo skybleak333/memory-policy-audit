@@ -1,3 +1,9 @@
+import { readRecordedInputs } from './inputs.js';
+
+const originalFormat = 'memory-policy-audit/v1';
+const conflictFormat = 'memory-policy-audit/v2';
+const pageFormat = 'memory-policy-audit/v3';
+
 function publicationDate(revision) {
     return revision.published_on ?? revision.effective_on;
 }
@@ -151,8 +157,8 @@ export function captureDecision(revisions, recall, report) {
     const catalog = new Map(revisions.map(revision => [revision.id, revision]));
     return {
         format: report.context.some(entry => entry.source_page !== undefined)
-            ? 'memory-policy-audit/v3'
-            : (report.conflicts ? 'memory-policy-audit/v2' : 'memory-policy-audit/v1'),
+            ? pageFormat
+            : (report.conflicts ? conflictFormat : originalFormat),
         catalog: { revisions: revisions.map(revision => ({
             id: revision.id,
             policy: revision.policy,
@@ -174,6 +180,30 @@ export function captureDecision(revisions, recall, report) {
         }) },
         report,
     };
+}
+
+export function replayDecision(record, runAudit) {
+    if (![originalFormat, conflictFormat, pageFormat].includes(record?.format)) {
+        throw new Error('Unsupported decision record format.');
+    }
+
+    const { catalog, recall, date, knownOn } = readRecordedInputs(record);
+    const report = runAudit(catalog, recall, date, knownOn);
+    if (record.format === originalFormat) delete report.conflicts;
+    if (!sameJson(captureDecision(catalog.revisions, recall, report), record)) {
+        throw new Error('Decision record does not match the replayed audit.');
+    }
+    return report;
+}
+
+function sameJson(left, right) {
+    if (left === right) return true;
+    if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object'
+        || Array.isArray(left) !== Array.isArray(right)) return false;
+
+    const keys = Object.keys(left);
+    return keys.length === Object.keys(right).length
+        && keys.every(key => Object.hasOwn(right, key) && sameJson(left[key], right[key]));
 }
 
 function execute(db, statement, params) {

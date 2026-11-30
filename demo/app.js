@@ -16,9 +16,16 @@ const localSubmit = localForm.querySelector('button[type="submit"]');
 const pdfExampleButton = document.querySelector('#run-pdf-example');
 const localStatus = document.querySelector('#local-audit-status');
 const localReport = document.querySelector('#local-audit-report');
+const replayForm = document.querySelector('#verify-decision-form');
+const replaySubmit = replayForm.querySelector('button[type="submit"]');
+const replayExample = document.querySelector('#verify-pdf-example');
+const replayStatus = document.querySelector('#verify-decision-status');
+const replayReport = document.querySelector('#verified-decision-report');
+const pdfExampleDate = '2026-11-23';
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 let request = 0;
 let localRequest = 0;
+let replayRequest = 0;
 let decisionRecord;
 let comparisonRecord;
 let comparisonError;
@@ -156,6 +163,19 @@ function sourceCitation(entry) {
     return citation;
 }
 
+function displayContext(list, context) {
+    list.replaceChildren();
+    for (const entry of context) {
+        const item = element('li', '', 'decision');
+        item.append(element('p', entry.text, 'fact'), sourceCitation(entry));
+        if (entry.recovered_from) {
+            item.append(element('p', 'Recovered from ' + entry.recovered_from + '.', 'reason'));
+        }
+        list.append(item);
+    }
+    if (context.length === 0) list.append(element('li', 'No policy sent to the agent.', 'fact'));
+}
+
 function displayLocalAudit({ record, recall, source, example, error }) {
     localSubmit.disabled = false;
     pdfExampleButton.disabled = false;
@@ -169,17 +189,7 @@ function displayLocalAudit({ record, recall, source, example, error }) {
 
     const { context, decisions, conflicts = [] } = record.report;
     document.querySelector('#local-audit-conflicts').replaceChildren(...conflicts.map(conflictDetails));
-    const list = document.querySelector('#local-audit-context');
-    list.replaceChildren();
-    for (const entry of context) {
-        const item = element('li', '', 'decision');
-        item.append(element('p', entry.text, 'fact'), sourceCitation(entry));
-        if (entry.recovered_from) {
-            item.append(element('p', 'Recovered from ' + entry.recovered_from + '.', 'reason'));
-        }
-        list.append(item);
-    }
-    if (context.length === 0) list.append(element('li', 'No policy sent to the agent.', 'fact'));
+    displayContext(document.querySelector('#local-audit-context'), context);
     const knowledge = source === 'knowledge';
     displayDecisions(document.querySelector('#local-audit-decisions'), decisions, recall.results, knowledge);
     const resultStatus = knowledge
@@ -188,6 +198,21 @@ function displayLocalAudit({ record, recall, source, example, error }) {
     localStatus.textContent = example === 'pdf'
         ? 'PDF example · Effective ' + record.report.as_of + ' · ' + resultStatus
         : resultStatus;
+}
+
+function displayReplay({ report, error }) {
+    replaySubmit.disabled = false;
+    replayExample.disabled = false;
+    replayReport.hidden = Boolean(error);
+    replayStatus.classList.toggle('error', Boolean(error));
+    if (error) {
+        replayStatus.textContent = error;
+        return;
+    }
+    replayStatus.textContent = 'Decision reproduced · Effective ' + report.as_of
+        + (report.known_on ? ' · Published by ' + report.known_on : '');
+    displayContext(document.querySelector('#verified-decision-context'), report.context);
+    document.querySelector('#verified-decision-conflicts').replaceChildren(...(report.conflicts ?? []).map(conflictDetails));
 }
 
 function fail(message) {
@@ -284,6 +309,10 @@ worker.addEventListener('message', ({ data }) => {
         if (data.request.id === localRequest) displayLocalAudit(data);
         return;
     }
+    if (data.request.side === 'replay') {
+        if (data.request.id === replayRequest) displayReplay(data);
+        return;
+    }
     if (data.request.id !== request) return;
     if (data.request.side === 'comparison') {
         comparisonError = data.error;
@@ -334,7 +363,7 @@ function runLocalAudit(inputs) {
 }
 
 function runPdfExample() {
-    runLocalAudit({ example: 'pdf', source: 'knowledge', date: '2026-11-23' });
+    runLocalAudit({ example: 'pdf', source: 'knowledge', date: pdfExampleDate });
 }
 
 localForm.elements.effective.value = new Date().toISOString().slice(0, 10);
@@ -356,6 +385,36 @@ localForm.addEventListener('submit', event => {
 pdfExampleButton.addEventListener('click', runPdfExample);
 document.querySelector('#local-audit-download').addEventListener('click', () => downloadRecord(localRecord));
 
+function resetReplay() {
+    replayReport.hidden = true;
+    replayStatus.classList.remove('error');
+    replayStatus.textContent = '';
+    replaySubmit.disabled = false;
+    replayExample.disabled = false;
+}
+
+function runReplay(inputs) {
+    resetReplay();
+    replaySubmit.disabled = true;
+    replayExample.disabled = true;
+    replayStatus.textContent = 'Replaying the decision…';
+    worker.postMessage({ ...inputs, request: { id: ++replayRequest, side: 'replay' } });
+}
+
+function runPdfReplay() {
+    runReplay({ example: 'pdf', date: pdfExampleDate });
+}
+
+replayForm.addEventListener('change', () => {
+    replayRequest++;
+    resetReplay();
+});
+replayForm.addEventListener('submit', event => {
+    event.preventDefault();
+    runReplay({ decisionFile: new FormData(replayForm).get('decision') });
+});
+replayExample.addEventListener('click', runPdfReplay);
+
 evalButton.addEventListener('click', () => {
     evalButton.disabled = true;
     evalStatus.classList.remove('error');
@@ -369,9 +428,12 @@ worker.addEventListener('error', () => {
     fail(error);
     displayEvaluation(null, error);
     displayLocalAudit({ error });
+    displayReplay({ error });
     evalButton.disabled = true;
     pdfExampleButton.disabled = true;
     for (const field of localForm.elements) field.disabled = true;
+    replayExample.disabled = true;
+    for (const field of replayForm.elements) field.disabled = true;
 });
 for (const date of dates) date.addEventListener('change', show);
 knownOn.addEventListener('change', show);
@@ -387,3 +449,4 @@ document.querySelector('#comparison-options').open = Boolean(compareKnownOn.valu
 staleOnly.checked = options.get('recall') === 'stale';
 show();
 if (options.get('example') === 'pdf') runPdfExample();
+if (options.get('verify') === 'pdf') runPdfReplay();

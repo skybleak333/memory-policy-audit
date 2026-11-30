@@ -22,6 +22,7 @@
             <p>A customer asks how long they have to request a refund. Choose when the policy needed to apply and which publications the agent could use.</p>
             <nav class="intro-links" aria-label="Audit tools">
                 <a href="#local-audit">Audit your own JSON</a>
+                <a href="#verify-decision">Verify a saved decision</a>
                 <a href="#evaluation">Run the example evaluation</a>
             </nav>
         </section>
@@ -122,6 +123,22 @@
                 <button class="download-decision" type="submit">Run audit</button>
             </form>
             <p class="field-help"><a href="examples/policies.json" download>Example catalog</a> · <a href="examples/stale-recall.json" download>Example recall</a> · <a href="examples/knowledge-search.json" download>Example Knowledge Bank search</a></p>
+        </section>
+
+        <section id="verify-decision" class="context evaluation" aria-labelledby="verify-decision-title">
+            <h2 id="verify-decision-title">Verify a saved decision</h2>
+            <p class="fact">Relate rebuilds the report from the inputs saved in the JSON. The file stays in your browser.</p>
+            <form id="verify-decision-form" class="local-audit-form">
+                <label>Decision JSON <input name="decision" type="file" accept=".json,application/json" required></label>
+                <button class="download-decision" type="submit">Verify decision</button>
+            </form>
+            <button id="verify-pdf-example" class="download-decision" type="button">Verify the PDF example</button>
+            <p id="verify-decision-status" class="runtime" role="status"></p>
+            <div id="verified-decision-report" class="local-audit-report" hidden>
+                <h3>Reproduced agent context</h3>
+                <ol id="verified-decision-context" class="decisions"></ol>
+                <div id="verified-decision-conflicts"></div>
+            </div>
         </section>
 
         <section id="evaluation" class="context evaluation" aria-labelledby="evaluation-title">

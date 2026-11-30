@@ -74,18 +74,43 @@ function readRecall(data) {
     if (!Array.isArray(data?.results)) {
         throw new Error('The saved recall must contain a results list.');
     }
-    return { results: data.results.map((input, index) => {
-        const label = 'Recall result ' + (index + 1);
-        const documentId = input?.document_id ?? null;
-        if (documentId !== null && typeof documentId !== 'string') {
-            throw new Error(label + ' needs a string or null document_id.');
+    return { results: data.results.map(readRecallResult) };
+}
+
+function readRecallResult(input, index) {
+    const label = 'Recall result ' + (index + 1);
+    const documentId = input?.document_id ?? null;
+    if (documentId !== null && typeof documentId !== 'string') {
+        throw new Error(label + ' needs a string or null document_id.');
+    }
+    return {
+        id: requiredString(input?.id, label + ' ID'),
+        text: requiredString(input?.text, label + ' text'),
+        document_id: documentId,
+    };
+}
+
+export function readRecordedInputs(record) {
+    if (!record.report || !record.catalog || !Array.isArray(record.recall?.results)) {
+        throw new Error('A decision record needs a catalog, recall results and a report.');
+    }
+    const date = record.report.as_of;
+    const hasCutoff = Object.hasOwn(record.report, 'known_on');
+    const knownOn = hasCutoff ? record.report.known_on : null;
+    if (!isDate(date) || (hasCutoff && !isDate(knownOn))) {
+        throw new Error('A decision record needs valid dates in YYYY-MM-DD format.');
+    }
+
+    const catalog = readCatalog(record.catalog);
+    const results = record.recall.results.map((result, index) => {
+        if (result === null || typeof result !== 'object' || !Object.hasOwn(result, 'text')) {
+            throw new Error('Each recorded recall result needs a text field.');
         }
-        return {
-            id: requiredString(input?.id, label + ' ID'),
-            text: requiredString(input?.text, label + ' text'),
-            document_id: documentId,
-        };
-    }) };
+        const input = readRecallResult({ ...result, text: result.text ?? '[omitted from decision record]' }, index);
+        if (Object.hasOwn(result, 'source_page')) input.source_page = result.source_page;
+        return input;
+    });
+    return { catalog, recall: { results }, date, knownOn };
 }
 
 export function readKnowledgeSearch(data) {
@@ -134,4 +159,8 @@ export async function readLocalInputs(catalogFile, recallFile, source = 'recall'
         readFile(recallFile, 'Saved Hindsight response'),
     ]);
     return normalizeAuditInputs(catalog, savedResponse, source);
+}
+
+export function readDecisionFile(file) {
+    return readFile(file, 'Decision record');
 }

@@ -386,6 +386,34 @@ try {
     await localAudit.getByRole('button', { name: 'Run the PDF example' }).click();
     assert.equal(await sourceLink.getAttribute('href'), publishedPdf);
     console.log('The direct PDF example opens under a GitHub Pages subpath and links to the bundled PDF.');
+
+    await page.goto(policy.origin + '/memory-policy-audit/?verify=pdf#verify-decision');
+    const replay = page.locator('#verify-decision');
+    const replayReport = replay.locator('#verified-decision-report');
+    const replayStatus = replay.getByRole('status');
+    const replayInput = replay.getByLabel('Decision JSON');
+    const replayButton = replay.getByRole('button', { name: 'Verify decision', exact: true });
+    await replay.getByText('Decision reproduced · Effective 2026-11-23', { exact: true }).waitFor();
+    assert.match(await replayReport.innerText(), /within fourteen days of delivery/);
+    assert.equal(await replayReport.getByRole('link', { name: 'Open source PDF at page 2' }).getAttribute('href'), publishedPdf);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+    const previousRequests = requests.length;
+    await page.context().setOffline(true);
+    const changedDecision = structuredClone(pdfDecision);
+    changedDecision.report.context[0].citation = publishedPdf.replace('#page=2', '#page=1');
+    await replayInput.setInputFiles(file('changed-citation.json', changedDecision));
+    await replayButton.click();
+    await replay.getByText('Decision record does not match the replayed audit.', { exact: true }).waitFor();
+    assert.equal(await replayReport.isVisible(), false);
+    assert.equal(await replayStatus.evaluate(status => status.classList.contains('error')), true);
+
+    await replayInput.setInputFiles(file('downloaded-decision.json', pdfDecision));
+    await replayButton.click();
+    await replay.getByText('Decision reproduced · Effective 2026-11-23', { exact: true }).waitFor();
+    assert.equal(await replayReport.getByRole('link', { name: 'Open source PDF at page 2' }).getAttribute('href'), publishedPdf);
+    assert.deepEqual(requests.slice(previousRequests), []);
+    console.log('Chrome verifies a saved decision offline, rejects a changed citation, and accepts the original on retry.');
 } finally {
     await browser?.close();
     for (const instance of [policy, caller]) instance?.server.close();

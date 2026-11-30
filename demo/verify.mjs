@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import init, { RelateDb } from '@relate/relate-wasm';
-import { audit, captureDecision, seed } from './audit.js';
+import { audit, captureDecision, replayDecision, seed } from './audit.js';
 import { evaluateDataset } from './evaluation.js';
 import { readLocalInputs } from './inputs.js';
 
@@ -23,6 +23,16 @@ const cli = (...args) => JSON.parse(execFileSync('php', ['bin/memory-audit', ...
 }));
 const module = new URL('./node_modules/@relate/relate-wasm/relate_bg.wasm', import.meta.url);
 await init({ module_or_path: await readFile(module) });
+
+function runAudit({ revisions }, recall, date, knownOn) {
+    const db = new RelateDb();
+    try {
+        seed(db, { nodes, edges }, revisions, knownOn);
+        return audit(db, successors, revisions, recall, date, knownOn);
+    } finally {
+        db.free();
+    }
+}
 
 let checked = 0;
 const exported = new Map();
@@ -65,6 +75,8 @@ try {
         const file = join(replayDirectory, knownOn + '.json');
         await writeFile(file, JSON.stringify(record));
         assert.deepEqual(cli('replay', '--record=' + file, '--json'), record.report);
+        const { format, ...fields } = record;
+        assert.deepEqual(replayDecision({ ...fields, format }, runAudit), record.report);
     }
     const difference = cli('compare', '--before=' + join(replayDirectory, '2026-11-05.json'), '--after=' + join(replayDirectory, '2026-11-10.json'), '--json');
     assert.deepEqual(difference.newly_visible.map(revision => revision.id), ['annual-refunds-v3']);
@@ -84,9 +96,18 @@ try {
         seed(customDb, { nodes, edges }, custom.catalog.revisions);
         const report = audit(customDb, successors, custom.catalog.revisions, custom.recall, '2026-11-27');
         const file = join(replayDirectory, 'local-audit.json');
-        await writeFile(file, JSON.stringify(captureDecision(custom.catalog.revisions, custom.recall, report)));
+        const record = captureDecision(custom.catalog.revisions, custom.recall, report);
+        await writeFile(file, JSON.stringify(record));
         assert.deepEqual(report.decisions[1].current_revisions, ['credits-Ａ', 'credits-𐌀']);
         assert.deepEqual(cli('replay', '--record=' + file, '--json'), report);
+        assert.equal(record.format, 'memory-policy-audit/v2');
+        assert.deepEqual(replayDecision(record, runAudit), report);
+
+        const legacy = structuredClone(record);
+        legacy.format = 'memory-policy-audit/v1';
+        delete legacy.report.conflicts;
+        await writeFile(file, JSON.stringify(legacy));
+        assert.deepEqual(replayDecision(legacy, runAudit), cli('replay', '--record=' + file, '--json'));
     } finally {
         customDb.free();
     }
@@ -132,6 +153,11 @@ try {
         assert.deepEqual(cli('replay', '--record=' + file, '--json'), report);
 
         const nativeCatalog = structuredClone(pdf.catalog);
+        assert.deepEqual(replayDecision(record, runAudit), report);
+        const changed = structuredClone(record);
+        changed.report.context[0].citation = changed.report.context[0].citation.replace('#page=2', '#page=1');
+        assert.throws(() => replayDecision(changed, runAudit), /does not match/);
+        assert.throws(() => replayDecision({ ...record, format: 'memory-policy-audit/v4' }, runAudit), /Unsupported/);
         const nativeCitation = 'https://hindsight.example.test/api/v1/default/knowledge-banks/manuals/documents/atlas-%6danual/file';
         const catalogFile = join(replayDirectory, 'native-pdf-catalog.json');
         for (const [citation, page] of [
@@ -159,20 +185,13 @@ try {
 
 console.log('Browser WASM and PHP CLI agree on ' + checked + ' date and recall combinations.');
 console.log('The PHP CLI replays and compares exported browser decisions, including a custom catalog.');
+console.log('Browser replay accepts all three record formats and rejects a changed PDF citation.');
 
 const dataset = JSON.parse(await read('examples/evaluation.json'));
 const evaluation = await evaluateDataset(
     dataset,
     async file => JSON.parse(await read('examples/' + file)),
-    ({ revisions }, recall, date, knownOn) => {
-        const db = new RelateDb();
-        try {
-            seed(db, { nodes, edges }, revisions, knownOn);
-            return audit(db, successors, revisions, recall, date, knownOn);
-        } finally {
-            db.free();
-        }
-    },
+    runAudit,
 );
 assert.equal(evaluation.failed, 0);
 assert.deepEqual(

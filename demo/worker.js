@@ -1,7 +1,7 @@
 import init, { RelateDb } from './relate/relate.js';
-import { audit, captureDecision, seed } from './audit.js';
+import { audit, captureDecision, replayDecision, seed } from './audit.js';
 import { evaluateDataset } from './evaluation.js';
-import { isDate, normalizeAuditInputs, readLocalInputs } from './inputs.js';
+import { isDate, normalizeAuditInputs, readDecisionFile, readLocalInputs } from './inputs.js';
 
 async function read(file) {
     const response = await fetch(new URL(file, import.meta.url));
@@ -41,17 +41,30 @@ function runAudit(queries, catalog, recall, date, knownOn) {
     }
 }
 
-self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnly, catalogFile, recallFile, source, example, request } }) => {
+self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnly, catalogFile, recallFile, decisionFile, source, example, request } }) => {
     try {
         const { catalog, fullRecall, staleRecall, queries } = await ready;
+        const run = (input, recall, asOf, cutoff) => runAudit(queries, input, recall, asOf, cutoff);
         if (request.side === 'evaluation') {
             const dataset = await read('examples/evaluation.json');
             const evaluation = await evaluateDataset(
                 dataset,
                 file => read('examples/' + file),
-                (caseCatalog, recall, asOf, cutoff) => runAudit(queries, caseCatalog, recall, asOf, cutoff),
+                run,
             );
             self.postMessage({ request, evaluation });
+            return;
+        }
+        if (request.side === 'replay') {
+            let record;
+            if (example === 'pdf') {
+                const inputs = await readPdfExample();
+                const report = run(inputs.catalog, inputs.recall, date, knownOn);
+                record = captureDecision(inputs.catalog.revisions, inputs.recall, report);
+            } else {
+                record = await readDecisionFile(decisionFile);
+            }
+            self.postMessage({ request, report: replayDecision(record, run) });
             return;
         }
         if (!isDate(date) || (knownOn !== null && !isDate(knownOn))) {
@@ -61,13 +74,13 @@ self.addEventListener('message', async ({ data: { date, knownOn = null, staleOnl
             const inputs = example === 'pdf'
                 ? await readPdfExample()
                 : await readLocalInputs(catalogFile, recallFile, source);
-            const report = runAudit(queries, inputs.catalog, inputs.recall, date, knownOn);
+            const report = run(inputs.catalog, inputs.recall, date, knownOn);
             const record = captureDecision(inputs.catalog.revisions, inputs.recall, report);
             self.postMessage({ request, record, recall: inputs.recall, source, example });
             return;
         }
         const recall = staleOnly ? staleRecall : fullRecall;
-        const report = runAudit(queries, catalog, recall, date, knownOn);
+        const report = run(catalog, recall, date, knownOn);
         self.postMessage({ request, report, catalog, recall, query: queries.nodes.trim() + '\n\n' + queries.successors });
     } catch (error) {
         self.postMessage({ request, error: error.message });

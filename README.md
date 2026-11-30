@@ -58,7 +58,7 @@ php bin/memory-audit audit \
 
 ## Audit your own recall
 
-In the browser, open **Audit your own JSON**. Select a policy catalog and a saved Hindsight response, then choose the response type, the effective date and, optionally, the publication cutoff. The files stay in the browser. The report shows each text result and the exact context to give the agent. Download the decision JSON to replay it with the CLI. [Open the audit form](https://skybleak333.github.io/memory-policy-audit/#local-audit)
+In the browser, open **Audit your own JSON**. Select a policy catalog and a saved Hindsight response, then choose the response type, the effective date and, optionally, the publication cutoff. The files stay in the browser. The report shows each text result and the exact context to give the agent. Download the decision JSON to verify it later. [Open the audit form](https://skybleak333.github.io/memory-policy-audit/#local-audit)
 
 Publish your approved policy revisions as a catalog in the shape of [examples/policies.json](examples/policies.json). Use the same revision ID as `document_id` when retaining the document in Hindsight. Each revision has a policy identifier, its effective date in `YYYY-MM-DD` form, an HTTP(S) citation and an optional list of the earlier revisions it supersedes. Set `published_on` to the date the revision became available. Without this field, the audit uses its effective date as its publication date.
 
@@ -135,6 +135,8 @@ php bin/memory-audit demo --as-of=2026-11-05 --known-on=2026-11-10
 
 Click **Download decision JSON** in the browser demo or use `--record` with the CLI. A decision record contains the date selection, normalized policy catalog, recalled source IDs, and the report. It saves recalled wording used in context. For a PDF page citation it saves the approved excerpt and page evidence. Approved excerpts are also part of the catalog snapshot.
 
+Open **Verify a saved decision** and select the exported JSON. Relate rebuilds the report locally and shows the reproduced context and citations if they match. The PDF example opens with a verified decision and a link to page 2. To see a mismatch, change just the saved report's citation to `#page=1` and verify the file again. [Verify the PDF example](https://skybleak333.github.io/memory-policy-audit/?verify=pdf#verify-decision)
+
 ```sh
 php bin/memory-audit audit --catalog=examples/policies.json \
   --recall=examples/stale-recall.json --as-of=2026-11-05 --known-on=2026-11-05 \
@@ -142,7 +144,7 @@ php bin/memory-audit audit --catalog=examples/policies.json \
 php bin/memory-audit replay --record=decision.json
 ```
 
-Replay uses the file and a local Relate executable. It recomputes the report from the saved inputs and exits with an error if the result differs. Reports with conflicts use `memory-policy-audit/v2`. A PDF page citation uses `v3`. Replay also supports the original `v1` format. Associate the record with your application request in your audit log to track its origin.
+CLI replay uses the file and a local Relate executable. It exits with an error if the result differs. Both the CLI and the browser support the original `memory-policy-audit/v1` format, `v2` for reports with conflicts and `v3` for PDF page citations. Associate the record with your application request in your audit log to track its origin.
 
 ## Compare two decisions
 
