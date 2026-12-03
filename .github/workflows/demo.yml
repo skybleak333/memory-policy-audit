@@ -21,8 +21,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
-      evaluation_sha256: ${{ steps.hashes.outputs.evaluation }}
-      pdf_sha256: ${{ steps.hashes.outputs.pdf }}
+      asset_sha256: ${{ steps.hashes.outputs.assets }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -34,12 +33,18 @@ jobs:
       - run: npm --prefix demo run build
       - name: Check the published network in Chrome
         run: npm --prefix demo run test:agent-site
-      - name: Record the evaluation and source PDF hashes
+      - name: Record browser demo asset hashes
         id: hashes
+        working-directory: demo/dist
         run: |
-          evaluation_hash=$(sha256sum demo/dist/examples/evaluation.json)
-          pdf_hash=$(sha256sum demo/dist/examples/atlas-manual.pdf)
-          printf 'evaluation=%s\npdf=%s\n' "${evaluation_hash%% *}" "${pdf_hash%% *}" >> "$GITHUB_OUTPUT"
+          {
+            echo 'assets<<HASHES'
+            sha256sum index.html app.js audit.js evaluation.js inputs.js styles.css worker.js \
+              examples/evaluation.json examples/knowledge-search-pdf.json \
+              examples/pdf-policies.json examples/pdf-policies-reprint.json \
+              examples/atlas-manual.pdf examples/atlas-manual-reprint.pdf
+            echo 'HASHES'
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: demo/dist
@@ -64,21 +69,24 @@ jobs:
           curl --fail --silent --show-error --retry 3 --retry-all-errors \
             "${SITE_URL%/}/agents/.well-known/nsdeploy.json?commit=$GITHUB_SHA" \
             | jq -e 'any(.exports[]; .network == "policy_audit")'
-      - name: Verify the public evaluation dataset and source PDF
+      - name: Verify the published browser assets
         env:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
-          EVALUATION_SHA256: ${{ needs.build.outputs.evaluation_sha256 }}
-          PDF_SHA256: ${{ needs.build.outputs.pdf_sha256 }}
+          ASSET_SHA256: ${{ needs.build.outputs.asset_sha256 }}
         run: |
+          test -n "$ASSET_SHA256"
+          download=$(mktemp "$RUNNER_TEMP/pages-asset.XXXXXX")
+          trap 'rm -f "$download"' EXIT
           verify_file() {
             local file="$1" expected="$2" actual
             curl --fail --silent --show-error --retry 3 --retry-all-errors \
-              "${SITE_URL%/}/examples/$file?commit=$GITHUB_SHA" --output "$RUNNER_TEMP/$file"
-            actual=$(sha256sum "$RUNNER_TEMP/$file")
+              "${SITE_URL%/}/$file?commit=$GITHUB_SHA" --output "$download"
+            actual=$(sha256sum "$download")
             if [ "${actual%% *}" != "$expected" ]; then
               echo "$file does not match the build output." >&2
               return 1
             fi
           }
-          verify_file evaluation.json "$EVALUATION_SHA256"
-          verify_file atlas-manual.pdf "$PDF_SHA256"
+          while read -r expected file; do
+            verify_file "$file" "$expected"
+          done <<< "$ASSET_SHA256"
