@@ -207,6 +207,14 @@ function printComparison(array $comparison): void
             }
         }
     }
+
+    if ($comparison['source_sha256_changes'] !== []) {
+        echo "\nSource SHA-256 changes\n";
+        foreach ($comparison['source_sha256_changes'] as $change) {
+            printf("  %s\n    Before: %s\n    After:  %s\n", printable($change['document_id']),
+                $change['before_sha256'] ?? 'No digest saved', $change['after_sha256'] ?? 'No digest saved');
+        }
+    }
 }
 
 /** Sort object keys without changing the order of sources supplied to the agent. */

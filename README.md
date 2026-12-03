@@ -173,6 +173,16 @@ php bin/memory-audit compare --before=before.json --after=after.json
 
 The CLI replays both records with Relate before comparing them. It shows changes to policy wording and sources, newly visible or removed revisions, and the effective date and cutoff of each record. It also reports whether the catalog or the recalled IDs or their order changed. A visible publication may take effect later and leave the agent context unchanged. Use `--json` for structured output.
 
+The [PDF reprint comparison](https://skybleak333.github.io/memory-policy-audit/?compare=pdf-reprint#compare-decisions) shows a changed SHA-256 for a document cited by both decisions. The [original manual](examples/atlas-manual.pdf) says to press the blue button on page 1. The [reprint](examples/atlas-manual-reprint.pdf) says gray. Both decisions cite the same 14-day return rule on page 2 at the same URL. The comparison also reports when a shared source gains or loses a saved digest. It compares the digests in the records and can run without fetching the PDFs.
+
+```sh
+php bin/memory-audit audit --catalog=examples/pdf-policies.json \
+  --knowledge-search=examples/knowledge-search-pdf.json --as-of=2026-11-23 --record > before.json
+php bin/memory-audit audit --catalog=examples/pdf-policies-reprint.json \
+  --knowledge-search=examples/knowledge-search-pdf.json --as-of=2026-11-23 --record > after.json
+php bin/memory-audit compare --before=before.json --after=after.json
+```
+
 ## Use the audit inside a Laravel AI agent
 
 Add both public Git repositories to your Laravel application's Composer configuration.

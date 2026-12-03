@@ -27,7 +27,7 @@ const sourceSubmit = sourceForm.querySelector('button');
 const sourceStatus = document.querySelector('#verify-source-status');
 const savedComparisonForm = document.querySelector('#saved-comparison-form');
 const savedComparisonSubmit = savedComparisonForm.querySelector('button[type="submit"]');
-const savedComparisonExample = document.querySelector('#compare-publication-example');
+const savedComparisonExamples = document.querySelectorAll('[data-comparison-example]');
 const savedComparisonStatus = document.querySelector('#saved-comparison-status');
 const savedComparisonResults = document.querySelector('#saved-comparison-results');
 const pdfExampleDate = '2026-11-23';
@@ -332,7 +332,7 @@ function comparisonSource(text, citation) {
 
 function displaySavedComparison({ difference, error }) {
     savedComparisonSubmit.disabled = false;
-    savedComparisonExample.disabled = false;
+    for (const button of savedComparisonExamples) button.disabled = false;
     savedComparisonStatus.classList.toggle('error', Boolean(error));
     savedComparisonResults.hidden = Boolean(error);
     if (error) {
@@ -391,6 +391,20 @@ function displaySavedComparison({ difference, error }) {
         context.append(item);
     }
     if (difference.context_changes.length === 0) context.append(element('li', 'Agent context matches.', 'fact'));
+
+    const sourceSection = document.querySelector('#saved-comparison-sources');
+    sourceSection.hidden = difference.source_sha256_changes.length === 0;
+    document.querySelector('#saved-comparison-source-changes').replaceChildren(...difference.source_sha256_changes.map(change => {
+        const item = element('li', '', 'decision');
+        const sides = element('div', '', 'comparison-sides');
+        for (const [label, digest] of [['Before', change.before_sha256], ['After', change.after_sha256]]) {
+            const panel = element('div', '', 'comparison-side');
+            panel.append(element('p', label, 'reason'), element('code', digest ?? 'No digest saved', 'citation'));
+            sides.append(panel);
+        }
+        item.append(element('p', change.document_id, 'document'), sides);
+        return item;
+    }));
 }
 
 function displayEvaluation(evaluation, error) {
@@ -564,21 +578,17 @@ sourceForm.addEventListener('submit', event => {
 
 function runSavedComparison(inputs) {
     savedComparisonSubmit.disabled = true;
-    savedComparisonExample.disabled = true;
+    for (const button of savedComparisonExamples) button.disabled = true;
     savedComparisonResults.hidden = true;
     savedComparisonStatus.classList.remove('error');
     savedComparisonStatus.textContent = 'Replaying both decisions…';
     worker.postMessage({ ...inputs, request: { id: ++savedComparisonRequest, side: 'saved-comparison' } });
 }
 
-function runPublicationExample() {
-    runSavedComparison({ example: 'publications' });
-}
-
 savedComparisonForm.addEventListener('change', () => {
     savedComparisonRequest++;
     savedComparisonSubmit.disabled = false;
-    savedComparisonExample.disabled = false;
+    for (const button of savedComparisonExamples) button.disabled = false;
     savedComparisonResults.hidden = true;
     savedComparisonStatus.classList.remove('error');
     savedComparisonStatus.textContent = '';
@@ -588,7 +598,9 @@ savedComparisonForm.addEventListener('submit', event => {
     const files = new FormData(savedComparisonForm);
     runSavedComparison({ beforeFile: files.get('before'), afterFile: files.get('after') });
 });
-savedComparisonExample.addEventListener('click', runPublicationExample);
+for (const button of savedComparisonExamples) {
+    button.addEventListener('click', () => runSavedComparison({ example: button.dataset.comparisonExample }));
+}
 
 evalButton.addEventListener('click', () => {
     evalButton.disabled = true;
@@ -627,4 +639,5 @@ staleOnly.checked = options.get('recall') === 'stale';
 show();
 if (options.get('example') === 'pdf') runPdfExample();
 if (options.get('verify') === 'pdf') runPdfReplay();
-if (options.get('compare') === 'publications') runPublicationExample();
+const comparisonExample = options.get('compare');
+if (['publications', 'pdf-reprint'].includes(comparisonExample)) runSavedComparison({ example: comparisonExample });

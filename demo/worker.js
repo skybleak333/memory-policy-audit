@@ -19,9 +19,9 @@ const ready = (async () => {
     return { catalog, fullRecall, staleRecall, queries: { nodes, edges, successors } };
 })();
 
-async function readPdfExample() {
+async function readPdfExample(catalogPath = 'examples/pdf-policies.json') {
     const [catalog, search] = await Promise.all([
-        read('examples/pdf-policies.json'),
+        read(catalogPath),
         read('examples/knowledge-search-pdf.json'),
     ]);
     for (const revision of catalog.revisions) {
@@ -70,14 +70,23 @@ self.addEventListener('message', async ({ data }) => {
             return;
         }
         if (request.side === 'saved-comparison') {
-            const [before, after] = example === 'publications'
-                ? ['2026-11-05', '2026-11-10'].map(cutoff => captureDecision(
+            let records;
+            if (example === 'publications') {
+                records = ['2026-11-05', '2026-11-10'].map(cutoff => captureDecision(
                     catalog.revisions, staleRecall, run(catalog, staleRecall, '2026-11-05', cutoff),
-                ))
-                : await Promise.all([
+                ));
+            } else if (example === 'pdf-reprint') {
+                const inputs = await Promise.all([readPdfExample(), readPdfExample('examples/pdf-policies-reprint.json')]);
+                records = inputs.map(({ catalog, recall }) => captureDecision(
+                    catalog.revisions, recall, run(catalog, recall, '2026-11-23', null),
+                ));
+            } else {
+                records = await Promise.all([
                     readDecisionFile(data.beforeFile, 'Before record'),
                     readDecisionFile(data.afterFile, 'After record'),
                 ]);
+            }
+            const [before, after] = records;
             self.postMessage({ request, difference: compareDecisions(before, after, run) });
             return;
         }

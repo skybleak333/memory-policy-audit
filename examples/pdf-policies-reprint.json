@@ -1,0 +1,23 @@
+{
+    "revisions": [
+        {
+            "id": "atlas-manual-v1",
+            "policy": "atlas-returns",
+            "effective_on": "2026-09-01",
+            "citation": "https://skybleak333.github.io/memory-policy-audit/examples/atlas-manual-v1.pdf",
+            "source_sha256": "f9a78c70a2fca51600227be38513ebbde4a77fb452413eee3b0cc83f24a6ef5d",
+            "excerpt": "Atlas kettles can be returned within seven days of delivery."
+        },
+        {
+            "id": "atlas-manual",
+            "policy": "atlas-returns",
+            "effective_on": "2026-11-01",
+            "citation": "https://skybleak333.github.io/memory-policy-audit/examples/atlas-manual.pdf",
+            "source_sha256": "b1322517911fc74edbd0dd6598fba0f38a3fe924611dfe4dd3c29417bddf04bc",
+            "excerpt": "Atlas kettles can be returned within fourteen days of delivery.",
+            "supersedes": [
+                "atlas-manual-v1"
+            ]
+        }
+    ]
+}

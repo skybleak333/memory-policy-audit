@@ -196,7 +196,29 @@ try {
         assert.deepEqual(replayDecision(record, runAudit), report);
         await writeFile(beforeFile, JSON.stringify(after));
         await writeFile(afterFile, JSON.stringify(record));
-        assert.deepEqual(compareDecisions(after, record, runAudit), cli('compare', '--before=' + beforeFile, '--after=' + afterFile, '--json'));
+        const differentSources = compareDecisions(after, record, runAudit);
+        assert.deepEqual(differentSources, cli('compare', '--before=' + beforeFile, '--after=' + afterFile, '--json'));
+        assert.deepEqual(differentSources.source_sha256_changes, []);
+
+        const reprintCatalog = JSON.parse(await read('examples/pdf-policies-reprint.json'));
+        const reprintReport = runAudit(reprintCatalog, pdf.recall, '2026-11-23');
+        const reprintRecord = captureDecision(reprintCatalog.revisions, pdf.recall, reprintReport);
+        assert.deepEqual(reprintReport, report);
+        await writeFile(afterFile, JSON.stringify(reprintRecord));
+        assert.deepEqual(cli('replay', '--record=' + afterFile, '--source-id=atlas-manual', '--source-file=examples/atlas-manual-reprint.pdf', '--json'), report);
+        for (const [first, second] of [[record, reprintRecord], [reprintRecord, record], [record, pageRecord], [pageRecord, record], [record, record]]) {
+            await writeFile(beforeFile, JSON.stringify(first));
+            await writeFile(afterFile, JSON.stringify(second));
+            const difference = compareDecisions(first, second, runAudit);
+            assert.deepEqual(difference, cli('compare', '--before=' + beforeFile, '--after=' + afterFile, '--json'));
+            assert.deepEqual(difference.context_changes, []);
+            const before = first.catalog.revisions[1].source_sha256 ?? null;
+            const after = second.catalog.revisions[1].source_sha256 ?? null;
+            assert.deepEqual(difference.source_sha256_changes, before === after ? [] : [{
+                document_id: 'atlas-manual', before_sha256: before, after_sha256: after,
+            }]);
+        }
+
         const changed = structuredClone(record);
         changed.report.context[0].citation = changed.report.context[0].citation.replace('#page=2', '#page=1');
         assert.throws(() => replayDecision(changed, runAudit), /does not match/);

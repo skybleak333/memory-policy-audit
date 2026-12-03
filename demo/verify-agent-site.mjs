@@ -505,11 +505,42 @@ try {
 
     await beforeInput.setInputFiles([]);
     await afterInput.setInputFiles([]);
-    await savedComparison.getByRole('button', { name: 'Try the example' }).click();
+    await savedComparison.getByRole('button', { name: 'Compare publication dates' }).click();
     await savedComparison.getByText('Both decisions reproduced.', { exact: true }).waitFor();
     assert.match(await savedResults.innerText(), /21-day refund window[\s\S]*14-day refund window/);
     assert.deepEqual(requests.slice(comparisonRequests), []);
     console.log('Chrome compares exported decisions offline in either direction and rejects a changed report.');
+
+    await page.context().setOffline(false);
+    await page.goto(policy.origin + '/memory-policy-audit/?compare=pdf-reprint#compare-decisions');
+    await savedComparison.getByText('Both decisions reproduced.', { exact: true }).waitFor();
+    const digests = savedComparison.locator('#saved-comparison-sources');
+    await digests.waitFor();
+    const originalDigest = createHash('sha256').update(await readFile(resolve(dist, 'examples/atlas-manual.pdf'))).digest('hex');
+    const reprintDigest = createHash('sha256').update(await readFile(resolve(dist, 'examples/atlas-manual-reprint.pdf'))).digest('hex');
+    assert.notEqual(originalDigest, reprintDigest);
+    assert.match(await digests.innerText(), /atlas-manual/);
+    assert.deepEqual(await digests.locator('code').allTextContents(), [originalDigest, reprintDigest]);
+    assert.equal(await savedComparison.getByText('Agent context matches.', { exact: true }).isVisible(), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await page.setViewportSize({ width: 960, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 960);
+
+    const beforePdf = structuredClone(pdfDecision);
+    const afterPdf = structuredClone(pdfDecision);
+    afterPdf.catalog.revisions.find(({ id }) => id === 'atlas-manual').source_sha256 = reprintDigest;
+    const reprintRequests = requests.length;
+    await page.context().setOffline(true);
+    await beforeInput.setInputFiles(file('before-reprint.json', beforePdf));
+    await afterInput.setInputFiles(file('after-reprint.json', afterPdf));
+    await compareButton.click();
+    await savedComparison.getByText('Both decisions reproduced.', { exact: true }).waitFor();
+    assert.deepEqual(await digests.locator('code').allTextContents(), [originalDigest, reprintDigest]);
+    assert.deepEqual(requests.slice(reprintRequests), []);
+    await savedComparison.getByRole('button', { name: 'Compare publication dates' }).click();
+    await savedComparison.getByText('Both decisions reproduced.', { exact: true }).waitFor();
+    assert.equal(await digests.isVisible(), false);
+    console.log('Chrome compares source digests for two PDFs with the same citation and replays the comparison offline.');
 } finally {
     await browser?.close();
     for (const instance of [policy, caller]) instance?.server.close();

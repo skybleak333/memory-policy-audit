@@ -164,7 +164,8 @@
                 <label>After JSON <input name="after" type="file" accept=".json,application/json" required></label>
                 <div class="local-audit-actions">
                     <button class="download-decision" type="submit">Compare decisions</button>
-                    <button id="compare-publication-example" class="download-decision" type="button">Try the example</button>
+                    <button id="compare-publication-example" class="download-decision" type="button" data-comparison-example="publications">Compare publication dates</button>
+                    <button id="compare-pdf-reprint-example" class="download-decision" type="button" data-comparison-example="pdf-reprint">Compare the PDF reprint</button>
                 </div>
             </form>
             <p id="saved-comparison-status" class="runtime" role="status"></p>
@@ -173,6 +174,10 @@
                 <p id="saved-comparison-inputs" class="reason" hidden></p>
                 <ul id="saved-comparison-revisions" class="publication-changes"></ul>
                 <ul id="saved-comparison-context" class="decisions"></ul>
+                <section id="saved-comparison-sources" aria-labelledby="saved-comparison-sources-title" hidden>
+                    <h3 id="saved-comparison-sources-title">Source SHA-256 changes</h3>
+                    <ul id="saved-comparison-source-changes" class="decisions"></ul>
+                </section>
             </div>
         </section>
 

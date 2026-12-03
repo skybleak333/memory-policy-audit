@@ -43,7 +43,25 @@ final class DecisionComparison
             'newly_visible' => array_values(array_diff_key($afterVisible, $beforeVisible)),
             'no_longer_visible' => array_values(array_diff_key($beforeVisible, $afterVisible)),
             'context_changes' => $changes,
+            'source_sha256_changes' => self::sourceDigestChanges($beforeReport['context'], $afterReport['context'], $beforeCatalog, $afterCatalog),
         ];
+    }
+
+    private static function sourceDigestChanges(array $beforeContext, array $afterContext, array $beforeCatalog, array $afterCatalog): array
+    {
+        $sharedSources = array_unique(array_intersect(array_column($beforeContext, 'document_id'), array_column($afterContext, 'document_id')));
+        sort($sharedSources, SORT_STRING);
+
+        $changes = [];
+        foreach ($sharedSources as $id) {
+            $before = $beforeCatalog[$id]['source_sha256'] ?? null;
+            $after = $afterCatalog[$id]['source_sha256'] ?? null;
+            if ($before !== $after) {
+                $changes[] = ['document_id' => $id, 'before_sha256' => $before, 'after_sha256' => $after];
+            }
+        }
+
+        return $changes;
     }
 
     private static function visibleRevisions(array $catalog, ?string $knownOn): array

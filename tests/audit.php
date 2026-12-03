@@ -269,6 +269,28 @@ foreach ($pageRecord['catalog']['revisions'] as &$revision) {
 unset($revision);
 same($pdfReport, DecisionRecord::replay($pageRecord, $audit));
 
+$reprintCatalogData = json_decode(file_get_contents(__DIR__.'/../examples/pdf-policies-reprint.json'), true, flags: JSON_THROW_ON_ERROR);
+$reprintCatalog = new Catalog($reprintCatalogData);
+$reprintReport = $audit->run($reprintCatalog, $pdfRecall, '2026-11-23');
+$reprintRecord = DecisionRecord::capture($reprintCatalog, $pdfRecall, $reprintReport);
+same($pdfReport, $reprintReport);
+DecisionRecord::verifySourceFile($reprintRecord, $reprintReport, 'atlas-manual', __DIR__.'/../examples/atlas-manual-reprint.pdf');
+
+$difference = $comparison->compare($pdfRecord, $reprintRecord);
+same([], $difference['context_changes']);
+same([[
+    'document_id' => 'atlas-manual',
+    'before_sha256' => $pdfCatalogData['revisions'][1]['source_sha256'],
+    'after_sha256' => $reprintCatalogData['revisions'][1]['source_sha256'],
+]], $difference['source_sha256_changes']);
+same([], $comparison->compare($reprintRecord, $reprintRecord)['source_sha256_changes']);
+same(null, $comparison->compare($pageRecord, $pdfRecord)['source_sha256_changes'][0]['before_sha256']);
+same(null, $comparison->compare($pdfRecord, $pageRecord)['source_sha256_changes'][0]['after_sha256']);
+
+$changedUnusedDigest = $pdfRecord;
+$changedUnusedDigest['catalog']['revisions'][0]['source_sha256'] = str_repeat('0', 64);
+same([], $comparison->compare($pdfRecord, $changedUnusedDigest)['source_sha256_changes']);
+
 $invalidDigest = $pdfCatalogData;
 $invalidDigest['revisions'][1]['source_sha256'] .= "\n";
 try {

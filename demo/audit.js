@@ -220,6 +220,16 @@ export function compareDecisions(beforeRecord, afterRecord, runAudit) {
         }
     }
 
+    const sourceChanges = [];
+    for (const [id, beforeDigest] of before.sourceDigests) {
+        if (!after.sourceDigests.has(id)) continue;
+        const afterDigest = after.sourceDigests.get(id);
+        if (beforeDigest !== afterDigest) {
+            sourceChanges.push({ document_id: id, before_sha256: beforeDigest, after_sha256: afterDigest });
+        }
+    }
+    sourceChanges.sort((left, right) => compareIds(left.document_id, right.document_id));
+
     return {
         before: before.dates,
         after: after.dates,
@@ -228,6 +238,7 @@ export function compareDecisions(beforeRecord, afterRecord, runAudit) {
         newly_visible: [...after.visible.values()].filter(revision => !before.visible.has(revision.id)),
         no_longer_visible: [...before.visible.values()].filter(revision => !after.visible.has(revision.id)),
         context_changes: contextChanges,
+        source_sha256_changes: sourceChanges,
     };
 }
 
@@ -241,25 +252,28 @@ function comparisonSnapshot(record, runAudit, label) {
 
     const dates = { as_of: report.as_of, known_on: report.known_on ?? null };
     const catalog = [...record.catalog.revisions].sort((left, right) => compareIds(left.id, right.id));
-    const policies = new Map();
+    const byId = new Map();
     const visible = new Map();
-    for (const { id, policy, published_on, effective_on, citation } of catalog) {
-        policies.set(id, policy);
+    for (const revision of catalog) {
+        const { id, policy, published_on, effective_on, citation } = revision;
+        byId.set(id, revision);
         if (dates.known_on === null || published_on <= dates.known_on) {
             visible.set(id, { id, policy, published_on, effective_on, citation });
         }
     }
 
     const context = new Map();
+    const sourceDigests = new Map();
     for (const { document_id, text, citation } of report.context) {
-        const policy = policies.get(document_id);
+        const { policy, source_sha256 } = byId.get(document_id);
         const entries = context.get(policy) ?? [];
         entries.push({ document_id, text, citation });
         context.set(policy, entries);
+        sourceDigests.set(document_id, source_sha256 ?? null);
     }
 
     const recallSources = record.recall.results.map(({ id, document_id }) => [id, document_id]);
-    return { dates, catalog, visible, context, recallSources };
+    return { dates, catalog, visible, context, recallSources, sourceDigests };
 }
 
 function sameJson(left, right) {
