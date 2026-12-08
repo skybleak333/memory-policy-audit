@@ -8,16 +8,16 @@
     "packages": [
         {
             "name": "fedoseev/hindsight-php",
-            "version": "v0.18.0",
+            "version": "v0.19.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/skybleak333/hindsight-php.git",
-                "reference": "5d80f83c3182ca128edcec86c7bd24b7f3b5efe1"
+                "reference": "b58f51cd2c84e2b99613a9544e827abb0edef00e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/skybleak333/hindsight-php/zipball/5d80f83c3182ca128edcec86c7bd24b7f3b5efe1",
-                "reference": "5d80f83c3182ca128edcec86c7bd24b7f3b5efe1",
+                "url": "https://api.github.com/repos/skybleak333/hindsight-php/zipball/b58f51cd2c84e2b99613a9544e827abb0edef00e",
+                "reference": "b58f51cd2c84e2b99613a9544e827abb0edef00e",
                 "shasum": ""
             },
             "require": {
@@ -106,10 +106,10 @@
                 "symfony-ai"
             ],
             "support": {
-                "source": "https://github.com/skybleak333/hindsight-php/tree/v0.18.0",
+                "source": "https://github.com/skybleak333/hindsight-php/tree/v0.19.0",
                 "issues": "https://github.com/skybleak333/hindsight-php/issues"
             },
-            "time": "2026-11-26T17:35:57+00:00"
+            "time": "2026-12-08T11:49:38+00:00"
         },
         {
             "name": "guzzlehttp/guzzle",

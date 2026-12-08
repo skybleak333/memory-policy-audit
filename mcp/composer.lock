@@ -56,11 +56,11 @@
         },
         {
             "name": "fedoseev/hindsight-php",
-            "version": "v0.18.0",
+            "version": "v0.19.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/skybleak333/hindsight-php.git",
-                "reference": "5d80f83c3182ca128edcec86c7bd24b7f3b5efe1"
+                "reference": "b58f51cd2c84e2b99613a9544e827abb0edef00e"
             },
             "require": {
                 "guzzlehttp/guzzle": "^7.15 || ^8.0",
@@ -147,7 +147,7 @@
                 "symfony",
                 "symfony-ai"
             ],
-            "time": "2026-11-26T17:07:16+00:00"
+            "time": "2026-12-08T11:49:38+00:00"
         },
         {
             "name": "fedoseev/memory-policy-audit",
