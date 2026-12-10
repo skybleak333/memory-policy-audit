@@ -42,7 +42,12 @@ jobs:
             sha256sum index.html app.js audit.js evaluation.js inputs.js styles.css worker.js \
               examples/evaluation.json examples/knowledge-search-pdf.json \
               examples/pdf-policies.json examples/pdf-policies-reprint.json \
-              examples/atlas-manual.pdf examples/atlas-manual-reprint.pdf
+              examples/atlas-manual.pdf examples/atlas-manual-reprint.pdf \
+              agents/index.html agents/agent-manifest.json agents/agent-mcp.json \
+              agents/policy_audit.network.json agents/policy-action.js \
+              agents/.well-known/nsdeploy.json agents/.well-known/nsdeploy-agent.json \
+              agents/bridge/action-bridge.html agents/bridge/agent-manifest.json \
+              agents/bridge/bridge-actions.js
             echo 'HASHES'
           } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5

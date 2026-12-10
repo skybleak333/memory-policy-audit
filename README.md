@@ -300,6 +300,8 @@ The live tool is `lookup_policy`. It takes a `question` and an optional `as_of` 
 
 Add `https://skybleak333.github.io/memory-policy-audit/agents/policy_audit` to the caller's tools and allow `https://skybleak333.github.io` in its peer policy. After visitor consent, the caller's browser loads the network and invokes the public read action through the action bridge. The action takes an effective date and optional publication cutoff and reads the same synthetic catalog as the graph demo. Inference uses the caller's configured provider.
 
+The read action accepts any caller origin. It exposes only the public synthetic catalog. The assistant cannot read files uploaded to the graph demo, access customer accounts, issue refunds, make payments or change policy records.
+
 Run the interoperability check with local Chrome. It simulates model replies and checks the real browser runtime, action bridge and Relate WebAssembly. It verifies that declining consent sends no request to the policy site, and that accepting returns the current excerpt from the old recall fixture.
 
 ```sh
